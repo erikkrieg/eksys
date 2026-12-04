@@ -11,9 +11,8 @@ in
   services.adguardhome = {
     enable = true;
     mutableSettings = false;
-    host = "0.0.0.0";
-    port = dns_ui_port;
     settings = {
+      http.address = "0.0.0.0:${toString dns_ui_port}";
       theme = "dark";
       dns = {
         port = dns_port;
