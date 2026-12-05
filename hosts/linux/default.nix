@@ -1,4 +1,4 @@
-{ nixpkgs, unstable, home-manager, envim, llm-agents, ... }:
+{ nixpkgs, unstable, home-manager, envim, llm-agents, rex, ... }:
 let
   mkHost = { system, user, traits, modules ? [ ] }: (home-manager.lib.homeManagerConfiguration) {
     pkgs = import nixpkgs {
@@ -31,6 +31,9 @@ in
     system = "x86_64-linux";
     user = "ekrieg_nvidia_com";
     traits = [ "devbox" ];
-    modules = [ ];
+    modules = [
+      rex.homeManagerModules.default
+      ./dev_vm
+    ];
   };
 }

@@ -36,6 +36,15 @@
           fi
         ''
       )
+      (
+        # Rex terminals start with the server's rex first on PATH, but Nix
+        # shell startup resets or reorders PATH, so put it back in front.
+        lib.mkAfter ''
+          if [ -n "$REX_BIN_DIR" ]; then
+            export PATH="$REX_BIN_DIR:$PATH"
+          fi
+        ''
+      )
     ];
 
     # Note: not all zsh aliases are defined here. 

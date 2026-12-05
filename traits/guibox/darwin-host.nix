@@ -20,6 +20,7 @@
       "discord"
       "obsidian"
       "raycast"
+      "rex-app"
       "sigmaos"
       "spotify"
     ];

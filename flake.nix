@@ -31,9 +31,13 @@
     # Shared developer toolbox for LPU engineers (only used by ek_pro)
     lpu-pkgs.url = "github:nvidia-lpu/lpu-pkgs";
 
+    # Rex terminal multiplexer, prebuilt by Superlogical (server on the dev VM).
+    rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
+    rex.inputs.nixpkgs.follows = "nixpkgs";
+
   };
 
-  outputs = inputs@{ nixpkgs, unstable, darwin, disko, home-manager, envim, llm-agents, lpu-pkgs, ... }: {
+  outputs = inputs@{ nixpkgs, unstable, darwin, disko, home-manager, envim, llm-agents, lpu-pkgs, rex, ... }: {
     # Export the locked standalone home-manager CLI for the single x86_64-linux host.
     packages.x86_64-linux.home-manager = home-manager.packages.x86_64-linux.home-manager;
 
@@ -54,7 +58,7 @@
     # Imports configurations for Linux hosts using home-manager
     homeConfigurations = (
       import ./hosts/linux {
-        inherit inputs nixpkgs unstable home-manager envim llm-agents;
+        inherit inputs nixpkgs unstable home-manager envim llm-agents rex;
       }
     );
   };
