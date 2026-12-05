@@ -25,15 +25,18 @@ let
       }
     ] ++ map (trait: ../../traits/${trait}/linux-user.nix) traits;
   };
-in
-{
-  dev_vm = mkHost {
+  devVm = user: mkHost {
     system = "x86_64-linux";
-    user = "ekrieg_nvidia_com";
+    inherit user;
     traits = [ "devbox" ];
     modules = [
       rex.homeManagerModules.default
       ./dev_vm
     ];
   };
+in
+{
+  dev_vm = devVm "ekrieg_nvidia_com";
+  # The same dev VM setup for VMs that log in with the LDAP account.
+  dev_vm_agent = devVm "ekrieg";
 }
