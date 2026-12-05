@@ -52,6 +52,14 @@ end
 
 rex.bind("cmd+s", "pane.copy_mode.enter")
 
+-- Option+H/J/K/L move focus everywhere, inside modes too, like zellij's Alt keys.
+for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
+  rex.bind("alt+" .. key, "pane.focus", { direction = direction })
+  for _, mode in ipairs(modes) do
+    rex.bind(mode.name .. "/alt+" .. key, "pane.focus", { direction = direction })
+  end
+end
+
 local function once(mode, key, action, args)
   rex.bind(mode .. "/" .. key, "mode_run", { action = action, args = args })
 end
