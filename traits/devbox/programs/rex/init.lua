@@ -52,6 +52,9 @@ end
 
 rex.bind("cmd+s", "pane.copy_mode.enter")
 
+-- Cmd+N started sessions by accident. New Session stays in the command palette.
+rex.unbind("cmd+n", "session.new")
+
 -- Option+H/J/K/L move focus everywhere, inside modes too, like zellij's Alt keys.
 for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
   rex.bind("alt+" .. key, "pane.focus", { direction = direction })
@@ -72,16 +75,80 @@ local function directions(mode, action)
   end
 end
 
+-- Floating layers of the active window, back to front.
+local function floating_layers()
+  local view, err = rex.session.view{}
+  if err ~= nil then error(err, 0) end
+  local layers = {}
+  for _, window in ipairs(view.windows) do
+    if window.window_id == view.active_window_id then
+      for _, layer in ipairs(window.layers) do
+        if layer.kind == "floating" then table.insert(layers, layer) end
+      end
+    end
+  end
+  return layers
+end
+
+local function any_showing(layers)
+  for _, layer in ipairs(layers) do
+    if layer.state ~= "minimized" then return true end
+  end
+  return false
+end
+
+-- zellij's pane-mode w: open a floating pane if there are none, otherwise
+-- hide the floating panes, or show them again if they are hidden.
+rex.action{
+  name = "floating_toggle",
+  title = "Toggle Floating Panes",
+  category = "Modes",
+  run = function(ctx, args)
+    rex.client.queue("client.mode.exit_all")
+    local layers = floating_layers()
+    if #layers == 0 then
+      rex.client.queue("pane.new_floating")
+    elseif any_showing(layers) then
+      for _, layer in ipairs(layers) do
+        rex.session.set_layer_state{ layer_id = layer.layer_id, state = "minimized" }
+      end
+    else
+      for i, layer in ipairs(layers) do
+        rex.session.set_layer_state{
+          layer_id = layer.layer_id,
+          state = "normal",
+          focus = i == #layers,
+        }
+      end
+    end
+  end,
+}
+
+-- zellij's pane-mode n: a floating pane while floating panes show, else tiled.
+rex.action{
+  name = "pane_new",
+  title = "New Pane, Floating If Floating Panes Show",
+  category = "Modes",
+  run = function(ctx, args)
+    rex.client.queue("client.mode.exit_all")
+    if any_showing(floating_layers()) then
+      rex.client.queue("pane.new_floating")
+    else
+      rex.client.queue("pane.split", { direction = "auto" })
+    end
+  end,
+}
+
 -- Pane mode
 directions("pane", "pane.focus")
 rex.bind("pane/p", "pane.focus_next")
-once("pane", "n", "pane.split", { direction = "auto" })
+rex.bind("pane/n", "pane_new")
 once("pane", "r", "pane.split", { direction = "right" })
 once("pane", "d", "pane.split", { direction = "down" })
 once("pane", "x", "pane.close")
 once("pane", "f", "pane.zoom")
 once("pane", "e", "pane.float")
-once("pane", "w", "pane.minimize_all_floating")
+rex.bind("pane/w", "floating_toggle")
 once("pane", "c", "pane.rename")
 
 -- Tab mode
