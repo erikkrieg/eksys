@@ -16,6 +16,10 @@ let
         # These standalone Home Manager hosts use single-user Nix.
         nix.package = pkgs.nix;
         nix.settings = import ../nix-cache-settings.nix;
+        # Talk to the distribution's user manager with its own systemctl. The
+        # newer Nix one gives up when the manager's private socket refuses
+        # connections, and switches then skip starting and reloading services.
+        systemd.user.systemctlPath = "/usr/bin/systemctl";
       })
       {
         home = {
