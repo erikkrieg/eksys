@@ -36,6 +36,7 @@ let
           extraSpecialArgs = {
             envim = envim.packages.${system}.default;
             llm_agents = llm-agents.packages.${system};
+            rex = inputs.rex;
             unstable_pkgs = import unstable {
               inherit system;
               overlays = [ darwinFixesOverlay ];
