@@ -10,7 +10,8 @@ let
 in {
   programs.rex = {
     enable = true;
-    config = ./init.lua;
+    # Read as text so a platform's module can append to it with lib.mkAfter.
+    config = builtins.readFile ./init.lua;
   };
 
   # A running Rex server reads init.lua only when told to. REX_AUTOSTART=0
