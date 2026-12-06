@@ -55,11 +55,46 @@ rex.bind("cmd+s", "pane.copy_mode.enter")
 -- Cmd+N started sessions by accident. New Session stays in the command palette.
 rex.unbind("cmd+n", "session.new")
 
--- Option+H/J/K/L move focus everywhere, inside modes too, like zellij's Alt keys.
+-- Rex.app doesn't tell the server where it shows tabs, so say it here: "side"
+-- for a toolbar on the left or right, "above" for tabs above or below the panes.
+local tab_bar = "side"
+
+-- The directions that run along the tab bar, and the tab each one goes to.
+local tab_steps = tab_bar == "side"
+  and { up = "client.tab.previous", down = "client.tab.next" }
+  or { left = "client.tab.previous", right = "client.tab.next" }
+
+local function focused_block()
+  local view, err = rex.session.view{}
+  if err ~= nil then error(err, 0) end
+  for _, window in ipairs(view.windows or {}) do
+    if window.window_id == view.active_window_id then return window.focused_block_id end
+  end
+end
+
+-- zellij's MoveFocusOrTab: focus the next pane that way, or the next tab that
+-- way when the focused pane is already at that edge.
+rex.action{
+  name = "focus_or_tab",
+  title = "Focus Pane or Tab",
+  category = "Pane",
+  args = { direction = "string" },
+  run = function(ctx, args)
+    local before = focused_block()
+    local _, err = rex.session.focus_direction{ direction = args.direction }
+    if err ~= nil then error(err, 0) end
+    local tab = tab_steps[args.direction]
+    if tab ~= nil and focused_block() == before then rex.client.queue(tab) end
+  end,
+}
+
+-- Option+H/J/K/L move focus everywhere, inside modes too, like zellij's Alt
+-- keys. The two that run along the tab bar go on to the next or previous tab.
 for key, direction in pairs({ h = "left", j = "down", k = "up", l = "right" }) do
-  rex.bind("alt+" .. key, "pane.focus", { direction = direction })
+  local action = tab_steps[direction] and "focus_or_tab" or "pane.focus"
+  rex.bind("alt+" .. key, action, { direction = direction })
   for _, mode in ipairs(modes) do
-    rex.bind(mode.name .. "/alt+" .. key, "pane.focus", { direction = direction })
+    rex.bind(mode.name .. "/alt+" .. key, action, { direction = direction })
   end
 end
 
