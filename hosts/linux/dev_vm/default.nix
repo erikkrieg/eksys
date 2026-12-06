@@ -1,9 +1,14 @@
-{ config, ... }: {
+{ config, lib, ... }: {
   imports = [ ../../../traits/devbox/programs/rex ];
 
   # Personal Rex server that Rex for Mac reaches over SSH. It needs lingering
   # (`loginctl enable-linger`) to survive logout.
   services.rex.enable = true;
+
+  # Let Rex merge its session hooks into each agent's own settings.
+  home.activation.rexAgentSetup = lib.hm.dag.entryAfter [ "installPackages" ] ''
+    run ${lib.getExe config.programs.rex.package} skill setup --agent codex --agent claude
+  '';
 
   # Rex opens a login shell using the VM account's /bin/bash.
   home.file.".bash_profile".text = ''
