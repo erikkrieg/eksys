@@ -3,6 +3,13 @@
   system.defaults = {
     finder.AppleShowAllExtensions = true;
     NSGlobalDomain.AppleShowAllExtensions = true;
+
+    # How fast a held key repeats, in units of 15 ms, where lower is faster.
+    # The speeds in use are the ones the key-repeat agent in darwin-user.nix
+    # sets, a 180 ms delay and a repeat every 20 ms. These are the nearest
+    # values macOS can save, 180 ms and 15 ms, for when the agent hasn't run.
+    NSGlobalDomain.InitialKeyRepeat = 12;
+    NSGlobalDomain.KeyRepeat = 1;
   };
 
   # Homebrew is included to install packages that are missing from nixpkgs
