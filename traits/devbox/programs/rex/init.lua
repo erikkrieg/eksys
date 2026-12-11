@@ -206,3 +206,12 @@ directions("move", "pane.move")
 -- Resize mode
 directions("resize", "pane.resize")
 rex.bind("resize/=", "pane.balance")
+
+-- Provide a simple option for extending Rex outside of source code. The file
+-- can define actions and bind keys like this one does. It's loaded last, so
+-- it can use and rebind anything above.
+local extra = os.getenv("HOME") .. "/.config/rex-extra/init.lua"
+local loaded, err = pcall(dofile, extra)
+if not loaded and not tostring(err):find("no such file", 1, true) then
+  error("rex-extra: " .. tostring(err), 0)
+end
