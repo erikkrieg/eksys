@@ -146,34 +146,37 @@
         "nixpkgs": "nixpkgs_4"
       },
       "locked": {
-        "lastModified": 1796058102,
-        "narHash": "sha256-f/r5DZc35EzQnDzgbcFbDjvMvl8EZDPGtX3je+LRKHE=",
+        "lastModified": 1796768980,
+        "narHash": "sha256-bRBXfX4+xLppGGecQv+qr/9UbNTIj+neZHdFVl7+Of8=",
         "ref": "main",
-        "rev": "e8e5f52c1176924ac7e4f8d19120e11d923011ca",
-        "revCount": 113,
+        "rev": "98dffc7785febc67314c0ff8e74c19b54d9b853c",
+        "revCount": 133,
         "type": "git",
         "url": "ssh://git@gitlab-master.nvidia.com:12051/ekrieg/devstats"
       },
       "original": {
         "ref": "main",
-        "rev": "e8e5f52c1176924ac7e4f8d19120e11d923011ca",
+        "rev": "98dffc7785febc67314c0ff8e74c19b54d9b853c",
         "type": "git",
         "url": "ssh://git@gitlab-master.nvidia.com:12051/ekrieg/devstats"
       }
     },
     "devvm-src": {
-      "flake": false,
+      "inputs": {
+        "nixpkgs": "nixpkgs_5"
+      },
       "locked": {
-        "lastModified": 1790949924,
-        "narHash": "sha256-4uFrSlxS+tPAiZtZfQ3S9bkpZXYPo4/UKz2HuQPQFRw=",
-        "ref": "refs/tags/v0.51.0",
-        "rev": "4eb9b51a2d845cb67f5a299b8ffc155ccdc9e894",
-        "revCount": 681,
+        "lastModified": 1796770068,
+        "narHash": "sha256-WKMZSniZRnxkvFvfWD8JPlA4DLF7CqRo1FM0qnzXze0=",
+        "ref": "main",
+        "rev": "5a6a6a366e0fb4a96d335671010ff570da160569",
+        "revCount": 1192,
         "type": "git",
         "url": "ssh://git@github.com/nvidia-lpu/lpu-dev-vm"
       },
       "original": {
-        "ref": "refs/tags/v0.51.0",
+        "ref": "main",
+        "rev": "5a6a6a366e0fb4a96d335671010ff570da160569",
         "type": "git",
         "url": "ssh://git@github.com/nvidia-lpu/lpu-dev-vm"
       }
@@ -421,15 +424,15 @@
         "flake-utils": "flake-utils_2",
         "fleet-src": "fleet-src",
         "mot-src": "mot-src",
-        "nixpkgs": "nixpkgs_5",
+        "nixpkgs": "nixpkgs_6",
         "pdu-manager-src": "pdu-manager-src"
       },
       "locked": {
-        "lastModified": 1796217050,
-        "narHash": "sha256-/JGObvCEh2IijMeCZ4Jchn71B+5Ess8A9lDixIoE6hI=",
+        "lastModified": 1796773997,
+        "narHash": "sha256-OlI2f1RqO6EaDh8sCt/weHoV78mr3TMhLzrqpTgmue4=",
         "owner": "nvidia-lpu",
         "repo": "lpu-pkgs",
-        "rev": "38cda5876c57d910e46c240d5805b690ed92c1af",
+        "rev": "107114f37e36a34931769fdd356b6b85f32791ca",
         "type": "github"
       },
       "original": {
@@ -570,6 +573,22 @@
     },
     "nixpkgs_5": {
       "locked": {
+        "lastModified": 1796307004,
+        "narHash": "sha256-sIqF3AGEo0BfrfsKxVQ5jdtEAwMInffjfJ5QCdL83lw=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "9166c1c574e359658c018c4a8a852ded7e553a18",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_6": {
+      "locked": {
         "lastModified": 1795959198,
         "narHash": "sha256-HunDlGCH5bjca3BHwRWYAEysLtHazGhqteeKXWH04Pk=",
         "owner": "nixos",
@@ -584,7 +603,7 @@
         "type": "github"
       }
     },
-    "nixpkgs_6": {
+    "nixpkgs_7": {
       "locked": {
         "lastModified": 1796345782,
         "narHash": "sha256-5i7N3X8lGH6dNkBhJRWG6WWgQAtieWB7uSVisUzNGoc=",
@@ -642,7 +661,7 @@
         "home-manager": "home-manager",
         "llm-agents": "llm-agents",
         "lpu-pkgs": "lpu-pkgs",
-        "nixpkgs": "nixpkgs_6",
+        "nixpkgs": "nixpkgs_7",
         "rex": "rex",
         "unstable": "unstable_2"
       }
