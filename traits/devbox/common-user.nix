@@ -26,7 +26,6 @@ in
   home.stateVersion = "22.11";
 
   imports = [
-    ./programs/alacritty
     ./programs/bat
     ./programs/btop
     ./programs/delta
@@ -38,7 +37,6 @@ in
     ./programs/mods
     ./programs/nvim
     ./programs/taskwarrior
-    ./programs/zellij
     ./programs/zoxide
     ./programs/zsh
     ./programs/teleport

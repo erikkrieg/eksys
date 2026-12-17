@@ -3,5 +3,8 @@
 { ... }: {
   imports = [
     ./common-user.nix
+    # Only NixOS hosts have these. Macs and the dev VMs use Rex.
+    ./programs/alacritty
+    ./programs/zellij
   ];
 }

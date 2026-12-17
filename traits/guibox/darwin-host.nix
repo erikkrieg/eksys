@@ -44,10 +44,6 @@
 
   environment.systemPath = [ "/opt/homebrew/bin" ];
 
-  # System packages end up in /Applications and can be opened with Spotlight
-  # if `nobrowse` is removed from `/etc/fstab`
-  environment.systemPackages = [ alacritty ];
-
   services = {
     yabai = {
       # Interested in trying this out, but going to need to spike on it a bit first.
