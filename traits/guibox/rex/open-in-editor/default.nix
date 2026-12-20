@@ -12,12 +12,28 @@ let
   # where home-manager sets EDITOR and puts envim's nvim on the PATH.
   openFiles = pkgs.writeShellScript "open-files" ''
     set -e
+    rex=${lib.escapeShellArg rex}
+    jq=${lib.getExe pkgs.jq}
     for file in "$@"; do
-      ${lib.escapeShellArg rex} run --cwd "$(dirname "$file")" -- \
-        sh -c 'exec ''${EDITOR:-nvim} "$1"' sh "$file" > /dev/null
+      created=$("$rex" run --json --cwd "$(dirname "$file")" -- \
+        sh -c 'exec ''${EDITOR:-nvim} "$1"' sh "$file")
     done
-    # Bring Rex forward, starting it if it isn't running.
     /usr/bin/open -b com.superlogical.rex
+
+    # Server focus alone can leave Rex.app displaying the previous tab.
+    # Only select the last file, and never guess between attached Macs.
+    block=$("$jq" -r '.block_ids[0]' <<< "$created")
+    window=$("$jq" -r '.window_id' <<< "$created")
+    if session=$("$rex" session inspect "$block" --json); then
+      client=$("$jq" -r '
+        [.clients[] | select(.info.kind == "app" and .info.platform == "macos") | .client_id]
+        | if length == 1 then .[0] else empty end' <<< "$session")
+      if [[ -n "$client" ]]; then
+        id=$("$jq" -r '.session_id' <<< "$session")
+        # Remote Control is optional. The editor is already running.
+        "$rex" -C "$client" do session.select session_id="$id" window_id="$window" || true
+      fi
+    fi
   '';
 
   infoPlist = pkgs.writeText "Info.plist" (lib.generators.toPlist { escape = true; } {
@@ -26,8 +42,8 @@ let
     CFBundleIdentifier = bundleId;
     CFBundleExecutable = "open-in-editor";
     CFBundlePackageType = "APPL";
-    CFBundleVersion = "1";
-    CFBundleShortVersionString = "1";
+    CFBundleVersion = "2";
+    CFBundleShortVersionString = "2";
     # No Dock icon or menu bar: the app only passes files on and quits.
     LSUIElement = true;
     CFBundleDocumentTypes = [{
@@ -92,7 +108,7 @@ let
   textType = "${bundleId}.text";
   unknownExtensions = [
     "cfg" "conf" "env" "fish" "go" "hcl" "ini" "jsonc" "jsx" "lock" "lua"
-    "nix" "proto" "rs" "sql" "tf" "toml" "tsx" "vim"
+    "myr" "nix" "proto" "rs" "sql" "tf" "toml" "tsx" "vim"
   ];
 
   lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister";
