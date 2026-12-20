@@ -74,6 +74,9 @@ let
       cp ${openFiles} "$contents/Resources/open-files"
       cp ${infoPlist} "$contents/Info.plist"
     '';
+    postFixup = ''
+      ${lib.getExe pkgs.rcodesign} sign "$out/Applications/${appName}.app"
+    '';
   };
 
   # A default set for one type doesn't cover the types that conform to it, so
