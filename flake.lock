@@ -222,20 +222,19 @@
         "flake-utils": "flake-utils",
         "nixpkgs": [
           "nixpkgs"
-        ],
-        "unstable": "unstable"
+        ]
       },
       "locked": {
-        "lastModified": 1794858839,
-        "narHash": "sha256-8WJVkd1pjqv3ziOS4ZQOl3yCEJdi48JblK9GyGNQGLo=",
+        "lastModified": 1797827954,
+        "narHash": "sha256-MAFW4WxezbiJwE/yqlu1wLlEAaSBrGgix/HZ/GwIYw0=",
         "owner": "erikkrieg",
         "repo": "envim",
-        "rev": "1dbcbca240a4f2ac9af300d378fca5039247d925",
+        "rev": "8dd926c64dc59e2719fed6c2c436efa6548c73f1",
         "type": "github"
       },
       "original": {
         "owner": "erikkrieg",
-        "ref": "26.05",
+        "ref": "26.11",
         "repo": "envim",
         "type": "github"
       }
@@ -663,7 +662,7 @@
         "lpu-pkgs": "lpu-pkgs",
         "nixpkgs": "nixpkgs_7",
         "rex": "rex",
-        "unstable": "unstable_2"
+        "unstable": "unstable"
       }
     },
     "systems": {
@@ -712,22 +711,6 @@
       }
     },
     "unstable": {
-      "locked": {
-        "lastModified": 1794644783,
-        "narHash": "sha256-3GnIGIy15bMduoS9RnWqKTmsJLWThla42UFtm0S7+us=",
-        "owner": "nixos",
-        "repo": "nixpkgs",
-        "rev": "5d2b81a7a3be3e2f832879028e4d60abbf58e9a0",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nixos",
-        "ref": "nixpkgs-unstable",
-        "repo": "nixpkgs",
-        "type": "github"
-      }
-    },
-    "unstable_2": {
       "locked": {
         "lastModified": 1797024251,
         "narHash": "sha256-9VCZAHS3oQT7vzDKhjNkBHUmtvBx/83xRaDsR0+qYyc=",

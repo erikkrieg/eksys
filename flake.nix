@@ -21,7 +21,7 @@
     determinate.url = "github:DeterminateSystems/determinate";
 
     # My nvim flake.
-    envim.url = "github:erikkrieg/envim/26.05";
+    envim.url = "github:erikkrieg/envim/26.11";
     envim.inputs.nixpkgs.follows = "nixpkgs";
 
     # LLM CLI tools (droid, codex, gemini-cli, etc.)
