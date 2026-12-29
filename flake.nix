@@ -28,6 +28,8 @@
     llm-agents.url = "github:numtide/llm-agents.nix";
     # Keep upstream's nixpkgs pin so package outputs match Numtide's binary cache.
 
+    myr-apps.url = "git+https://github.com/erikkrieg/myr-apps.git?ref=main";
+
     # Shared developer toolbox for LPU engineers (only used by ek_pro)
     lpu-pkgs.url = "github:nvidia-lpu/lpu-pkgs";
 

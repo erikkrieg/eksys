@@ -62,6 +62,21 @@
         "type": "github"
       }
     },
+    "crane": {
+      "locked": {
+        "lastModified": 1793836618,
+        "narHash": "sha256-TREenflwEjxOSq292FYwbc3kEm7TDRtXCZRNWEdjBmg=",
+        "owner": "ipetkov",
+        "repo": "crane",
+        "rev": "79fd63528501446749c09f08cad486a58c7d173e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "ipetkov",
+        "repo": "crane",
+        "type": "github"
+      }
+    },
     "darwin": {
       "inputs": {
         "nixpkgs": [
@@ -456,6 +471,46 @@
         "url": "ssh://git@github.com/nvidia-lpu/mot"
       }
     },
+    "myr": {
+      "inputs": {
+        "crane": "crane",
+        "nixpkgs": "nixpkgs_7",
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1798570258,
+        "narHash": "sha256-nJgUq/ORHzLL0bJ6FaoLwdsb8vMgGeGaaBEouq476PQ=",
+        "ref": "main",
+        "rev": "3b219e70745c90ee33ea630c801f914c86a1c060",
+        "revCount": 305,
+        "type": "git",
+        "url": "https://github.com/erikkrieg/myr.git"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "https://github.com/erikkrieg/myr.git"
+      }
+    },
+    "myr-apps": {
+      "inputs": {
+        "myr": "myr"
+      },
+      "locked": {
+        "lastModified": 1798570451,
+        "narHash": "sha256-GanZ7ECFWtTmFifu85ggRDLhjNTGviuhE+0wVnXYUj8=",
+        "ref": "main",
+        "rev": "736a349ea8be97a4f05922e71c33f1e8ef89b659",
+        "revCount": 217,
+        "type": "git",
+        "url": "https://github.com/erikkrieg/myr-apps.git"
+      },
+      "original": {
+        "ref": "main",
+        "type": "git",
+        "url": "https://github.com/erikkrieg/myr-apps.git"
+      }
+    },
     "nix": {
       "inputs": {
         "bdwgc": "bdwgc",
@@ -604,6 +659,22 @@
     },
     "nixpkgs_7": {
       "locked": {
+        "lastModified": 1792094642,
+        "narHash": "sha256-zp8ToDMnqZcu4o4IH9pdwXFXGp7yLm/M0dEnNWnyd7I=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "fe13242281a67641c0102cdb1087f0ebe586c7df",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_8": {
+      "locked": {
         "lastModified": 1796345782,
         "narHash": "sha256-5i7N3X8lGH6dNkBhJRWG6WWgQAtieWB7uSVisUzNGoc=",
         "owner": "nixos",
@@ -660,9 +731,32 @@
         "home-manager": "home-manager",
         "llm-agents": "llm-agents",
         "lpu-pkgs": "lpu-pkgs",
-        "nixpkgs": "nixpkgs_7",
+        "myr-apps": "myr-apps",
+        "nixpkgs": "nixpkgs_8",
         "rex": "rex",
         "unstable": "unstable"
+      }
+    },
+    "rust-overlay": {
+      "inputs": {
+        "nixpkgs": [
+          "myr-apps",
+          "myr",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1792219666,
+        "narHash": "sha256-RMO08tKD+hFIL5ryWi85VY4aHE5oIpdV1h4kVFctOkw=",
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "rev": "a110337465cfb76e3806b81b9db3094c3e6e770a",
+        "type": "github"
+      },
+      "original": {
+        "owner": "oxalica",
+        "repo": "rust-overlay",
+        "type": "github"
       }
     },
     "systems": {

@@ -77,7 +77,10 @@ in
     system = "aarch64-darwin";
     user = "ek";
     traits = [ "devbox" "guibox" "vpn-peer" ];
-    modules = [ ./eksys ];
+    modules = [
+      ./eksys
+      { environment.systemPackages = [ inputs.myr-apps.packages.aarch64-darwin.myr-todo ]; }
+    ];
   };
 
   ek_pro = mkHost {
