@@ -113,6 +113,35 @@ key and remote hostname and needs SSH access as `ek` with passwordless sudo.
 Before upgrading an older K3s server, review its datastore and Kubernetes
 version separately. Only `icecream` has the legacy cluster services disabled.
 
+### Rex and Codex over SSH
+
+On the personal Mac, `just rebuild-target eksys` registers `chips`, `icecream`
+and `june` in Rex and writes the matching SSH aliases for Codex. Edit
+[`homelab.nix`](hosts/darwin/eksys/homelab.nix) to change both lists. The work
+Mac keeps its existing hosts. Run `just check-remotes` to evaluate the client
+and server settings without contacting the machines.
+
+Home Manager owns `~/.ssh/config`. Before the first Mac rebuild, preserve an
+existing unmanaged file as `~/.ssh/config.local`, which the generated file
+includes. If both files exist, merge your private settings into the local
+file first. Keep keys and account credentials outside the repository.
+
+Each NixOS server runs Rex as the login user. Sessions survive SSH disconnects.
+An ordinary `ssh icecream` opens Zsh. The following checks use the same SSH
+alias as the apps.
+
+```sh
+rex hosts check icecream
+rex -S icecream ls
+ssh icecream 'systemctl --user is-active rex; codex login status'
+```
+
+For a new server, sign in once with `ssh -t icecream codex login --device-auth`
+and follow the private prompt. In the desktop app, open **Settings → Connections**,
+enable the SSH host and select a remote project such as `/home/ek/eksys`.
+Use `/hooks` in Codex to review Rex's session hook. The desktop app starts
+the Codex app server through SSH. Neither app needs a public listener.
+
 ## Binary caches
 
 All hosts use [Numtide's signed binary cache](https://github.com/numtide/llm-agents.nix#binary-cache)

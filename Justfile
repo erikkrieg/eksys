@@ -48,6 +48,10 @@ upgrade-apps:
 test:
   python3 -B -m unittest discover -s tests -p 'test_workflow.py' -v
 
+# Evaluate remote machine profiles without connecting to any hosts.
+check-remotes:
+  nix eval --no-write-lock-file --file tests/remote-machines.nix
+
 # Write ISO to USB device. Example: just flash results/iso/nixos... /dev/sdc
 flash ISO DEVICE:
   sudo dd if={{ISO}} of={{DEVICE}} bs=4M status=progress conv=fsync

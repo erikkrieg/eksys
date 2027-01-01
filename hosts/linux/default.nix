@@ -5,6 +5,7 @@ let
       inherit system;
     };
     extraSpecialArgs = {
+      inherit rex;
       envim = envim.packages.${system}.default;
       llm_agents = llm-agents.packages.${system};
       unstable_pkgs = import unstable {
@@ -33,10 +34,7 @@ let
     system = "x86_64-linux";
     inherit user;
     traits = [ "devbox" ];
-    modules = [
-      rex.homeManagerModules.default
-      ./dev_vm
-    ];
+    modules = [ ./dev_vm ];
   };
 in
 {
