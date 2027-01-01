@@ -88,85 +88,24 @@ the system you built, rebuilding exactly once after a successful update, and
 standing in for GitHub. They do not update this checkout, touch remembered
 targets, or activate a host. Python is not needed for normal use.
 
-## Managing the homelab from a Mac
+## Homelab
 
-Run the following commands from this checkout. Start with a preview.
+The personal Mac’s normal rebuild installs the SSH aliases Codex discovers and
+declares the same hosts in the Rex CLI. Both come from
+[`homelab.nix`](hosts/darwin/eksys/homelab.nix). Home Manager includes
+`~/.ssh/config.local` before the generated aliases. When migrating an unmanaged
+SSH config, preserve its settings there and keep private keys outside the repo.
 
-```sh
-just remote icecream
-```
+The [Rex Mac app](https://www.superlogical.com/rex/docs/linux/remote-access#adding-the-server-to-a-client)
+keeps a separate host list. `rex -S icecream ls` shows sessions on the server.
+For Codex, enable the SSH host under **Settings → Connections** and sign in.
+The remote checkout is `/home/ek/eksys`.
 
-The pinned `nixos-rebuild` client evaluates the local flake and builds on the
-selected Linux host. The preview runs `dry-activate` and reports the changes.
-It leaves the boot selection and running generation alone. The remote checkout
-and the Mac's remembered rebuild target are unchanged.
-
-After reviewing the preview, choose one action.
-
-- `just remote icecream boot` stages a generation for the next reboot. Use this
-  for kernel upgrades. Check the boot menu and keep console access available.
-- `just remote icecream switch` activates immediately and sets the boot default.
-  Restarting networking or SSH can interrupt the connection.
-
-The command accepts one of `icecream`, `chips` or `june`. It checks the SSH host
-key and remote hostname and needs SSH access as `ek` with passwordless sudo.
-Before upgrading an older K3s server, review its datastore and Kubernetes
-version separately. Only `icecream` has the legacy cluster services disabled.
-
-### Rex and Codex over SSH
-
-On the personal Mac, `just rebuild-target eksys` registers `chips`, `icecream`
-and `june` in the Rex CLI and writes the matching SSH aliases for Codex. Edit
-[`homelab.nix`](hosts/darwin/eksys/homelab.nix) to change both lists. The work
-Mac keeps its existing hosts. Run `just check-remotes` to evaluate the client
-and server settings without contacting the machines.
-
-Home Manager owns `~/.ssh/config`. Before the first Mac rebuild, preserve an
-existing unmanaged file as `~/.ssh/config.local`, which the generated file
-includes. If both files exist, merge your private settings into the local
-file first. Keep keys and account credentials outside the repository.
-
-Each NixOS server runs Rex as the login user. Sessions survive SSH disconnects.
-An ordinary `ssh icecream` opens Zsh. The following checks use the same SSH
-alias as the apps.
-
-```sh
-rex hosts check icecream
-rex -S icecream ls
-ssh icecream 'systemctl --user is-active rex; codex login status'
-```
-
-The [Mac app's host list](https://www.superlogical.com/rex/docs/linux/remote-access#adding-the-server-to-a-client)
-can differ from the CLI's. Use `rex -S icecream client ls` to check for an
-attached app. A successful `rex hosts check` only verifies the SSH connection
-to the server.
-
-In ChatGPT desktop, open **Settings → Connections**, enable the SSH host,
-sign in there and select a remote project such as `/home/ek/eksys`. If the app
-cannot start sign-in and your account supports device codes, use
-`ssh -t icecream codex login --device-auth`. Use `/hooks` in Codex to review
-Rex's session hook. The desktop app starts the Codex app server through SSH.
-Neither app needs a public listener.
-
-### Building Linux packages from the personal Mac
-
-The personal Mac's Nix daemon can send `x86_64-linux` jobs to `icecream`.
-Darwin builds stay on the Mac. The builder uses `ssh-ng` over Tailscale SSH,
-with the server's public host key pinned in
-[`hosts/darwin/eksys/default.nix`](hosts/darwin/eksys/default.nix).
-If the host key changes, verify the replacement at the console before
-updating that pin. No agent forwarding or private key in the flake is needed.
-
-Run `just check-builder` on the Mac after activation. It disables local
-execution for one fresh Linux derivation and reads the result back from the
-Mac's store. For a package, select its Linux output explicitly, for example
-`nix build .#packages.x86_64-linux.home-manager --no-link`. A cached package
-can skip the builder.
-
-The worker accepts two parallel Nix builds and advertises three cores to
-each. On its 40 GiB Nix volume, a build can trigger garbage collection below
-4 GiB free, targeting 8 GiB. Referenced paths and boot generations stay
-protected. Check disk health with `ssh icecream 'systemctl is-active smartd; df -h /nix /home'`.
+The personal Mac’s [Nix configuration](hosts/darwin/eksys/default.nix) sends
+eligible `x86_64-linux` builds to `icecream` via Tailscale SSH. Darwin builds
+stay local. Verify the server’s public host key at the console before replacing
+its pin. [The worker](hosts/nixos/icecream/default.nix) allows two concurrent
+Nix jobs with three cores each. Its legacy K3s and Longhorn data remain offline.
 
 ## Binary caches
 
