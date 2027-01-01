@@ -86,7 +86,7 @@ made. The tests cover target selection and remembering, root activating only
 the system you built, rebuilding exactly once after a successful update, and
 `just fetch` following the default branch, with a local Git repository
 standing in for GitHub. They do not update this checkout, touch remembered
-targets, or activate a host. Python is not needed for normal use.
+targets, or activate a host. Nix supplies any Python needed during activation.
 
 ## Homelab
 
@@ -97,7 +97,12 @@ declares the same hosts in the Rex CLI. Both come from
 SSH config, preserve its settings there and keep private keys outside the repo.
 
 The [Rex Mac app](https://www.superlogical.com/rex/docs/linux/remote-access#adding-the-server-to-a-client)
-keeps a separate host list. `rex -S icecream ls` shows sessions on the server.
+keeps a separate host list. On the personal Mac, Home Manager adds `icecream`
+to **Remote Hosts** and preserves your saved entries. It uses the undocumented
+`RexSync.servers` preference tested with Rex 1.0.2 and skips unknown formats.
+If Rex was open during the first rebuild, quit and reopen the Mac app once.
+
+`rex -S icecream ls` shows sessions on the server.
 For Codex, enable the SSH host under **Settings → Connections** and sign in.
 The remote checkout is `/home/ek/eksys`.
 
