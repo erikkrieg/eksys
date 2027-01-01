@@ -33,7 +33,7 @@
     # Shared developer toolbox for LPU engineers (only used by ek_pro)
     lpu-pkgs.url = "github:nvidia-lpu/lpu-pkgs";
 
-    # Rex terminal multiplexer, prebuilt by Superlogical (server on the dev VM).
+    # Rex terminal multiplexer, prebuilt by Superlogical.
     rex.url = "https://pkgs.superlogical.com/rex/nix/stable.tar.gz";
     rex.inputs.nixpkgs.follows = "nixpkgs";
 

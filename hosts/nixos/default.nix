@@ -1,4 +1,4 @@
-{ nixpkgs, unstable, disko, home-manager, envim, llm-agents, ... }@args:
+{ inputs, nixpkgs, unstable, disko, home-manager, envim, llm-agents, ... }@args:
 let
   config = { allowUnfree = true; };
   mkHost = { system, user, traits, modules ? [ ] }: (nixpkgs.lib.nixosSystem) {
@@ -7,12 +7,15 @@ let
       { nix.settings = import ../nix-cache-settings.nix; }
       home-manager.nixosModules.home-manager
       {
+        # Keep the personal Rex service and its terminals alive after SSH logout.
+        users.users.${user}.linger = builtins.elem "server" traits;
         home-manager = {
           useGlobalPkgs = true;
           useUserPackages = true;
           extraSpecialArgs = {
             envim = envim.packages.${system}.default;
             llm_agents = llm-agents.packages.${system};
+            rex = inputs.rex;
             unstable_pkgs = import unstable { inherit system; };
           };
           users.${user}.imports = map (trait: ../../traits/${trait}/nixos-user.nix) traits;
