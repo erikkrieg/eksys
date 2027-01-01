@@ -1,4 +1,6 @@
 { ... }: {
+  home-manager.users.ek.imports = [ ./homelab.nix ];
+
   homebrew = {
     casks = [
       "obs" # video recording and live streaming
