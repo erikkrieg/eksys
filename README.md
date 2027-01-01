@@ -116,7 +116,7 @@ version separately. Only `icecream` has the legacy cluster services disabled.
 ### Rex and Codex over SSH
 
 On the personal Mac, `just rebuild-target eksys` registers `chips`, `icecream`
-and `june` in Rex and writes the matching SSH aliases for Codex. Edit
+and `june` in the Rex CLI and writes the matching SSH aliases for Codex. Edit
 [`homelab.nix`](hosts/darwin/eksys/homelab.nix) to change both lists. The work
 Mac keeps its existing hosts. Run `just check-remotes` to evaluate the client
 and server settings without contacting the machines.
@@ -136,9 +136,10 @@ rex -S icecream ls
 ssh icecream 'systemctl --user is-active rex; codex login status'
 ```
 
-In Rex, choose the host in the sidebar. If a saved host is disconnected,
-check [Settings → Remote Hosts](https://www.superlogical.com/rex/docs/reference/mac-settings#remote-hosts)
-for SSH prompts or connection errors.
+The [Mac app's host list](https://www.superlogical.com/rex/docs/linux/remote-access#adding-the-server-to-a-client)
+can differ from the CLI's. Use `rex -S icecream client ls` to check for an
+attached app. A successful `rex hosts check` only verifies the SSH connection
+to the server.
 
 In ChatGPT desktop, open **Settings → Connections**, enable the SSH host,
 sign in there and select a remote project such as `/home/ek/eksys`. If the app
@@ -146,6 +147,26 @@ cannot start sign-in and your account supports device codes, use
 `ssh -t icecream codex login --device-auth`. Use `/hooks` in Codex to review
 Rex's session hook. The desktop app starts the Codex app server through SSH.
 Neither app needs a public listener.
+
+### Building Linux packages from the personal Mac
+
+The personal Mac's Nix daemon can send `x86_64-linux` jobs to `icecream`.
+Darwin builds stay on the Mac. The builder uses `ssh-ng` over Tailscale SSH,
+with the server's public host key pinned in
+[`hosts/darwin/eksys/default.nix`](hosts/darwin/eksys/default.nix).
+If the host key changes, verify the replacement at the console before
+updating that pin. No agent forwarding or private key in the flake is needed.
+
+Run `just check-builder` on the Mac after activation. It disables local
+execution for one fresh Linux derivation and reads the result back from the
+Mac's store. For a package, select its Linux output explicitly, for example
+`nix build .#packages.x86_64-linux.home-manager --no-link`. A cached package
+can skip the builder.
+
+The worker accepts two parallel Nix builds and advertises three cores to
+each. On its 40 GiB Nix volume, a build can trigger garbage collection below
+4 GiB free, targeting 8 GiB. Referenced paths and boot generations stay
+protected. Check disk health with `ssh icecream 'systemctl is-active smartd; df -h /nix /home'`.
 
 ## Binary caches
 

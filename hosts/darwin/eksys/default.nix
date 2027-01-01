@@ -13,7 +13,21 @@
   };
 
   determinateNix = {
+    distributedBuilds = true;
+    buildMachines = [
+      {
+        hostName = "icecream";
+        sshUser = "ek";
+        protocol = "ssh-ng";
+        system = "x86_64-linux";
+        maxJobs = 2;
+        supportedFeatures = [ "big-parallel" ];
+        # The daemon connects over Tailscale SSH without the user's known_hosts.
+        publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUcyamUyR1RVbWZ4NkR6eW13Z3Q5NUc1NUlqMzRQdXpNWk1wZy9JaHZleCsK";
+      }
+    ];
     customSettings = {
+      builders-use-substitutes = true;
       trusted-users = [ "root" ];
       max-jobs = "auto";
       cores = 0;

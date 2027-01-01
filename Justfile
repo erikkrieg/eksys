@@ -52,6 +52,11 @@ test:
 check-remotes:
   nix eval --no-write-lock-file --file tests/remote-machines.nix
 
+# Verify that the Mac daemon schedules and returns a fresh Linux build.
+[macos]
+check-builder:
+  @out="$(nix build --no-write-lock-file --no-link --print-out-paths --max-jobs 0 --file tests/linux-builder.nix)" && cat "$out"
+
 # Write ISO to USB device. Example: just flash results/iso/nixos... /dev/sdc
 flash ISO DEVICE:
   sudo dd if={{ISO}} of={{DEVICE}} bs=4M status=progress conv=fsync
