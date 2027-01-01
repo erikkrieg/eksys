@@ -26,6 +26,10 @@ rebuild:
 rebuild-target TARGET:
   bash ./scripts/nix.sh rebuild "$1"
 
+# Preview one homelab host, or pass boot or switch to deploy.
+remote HOST ACTION='dry-activate':
+  bash ./scripts/nix.sh remote "$1" "$2"
+
 # Update one input, commit the lockfile, then rebuild
 update INPUT: && rebuild
   bash ./scripts/nix.sh flake update "$1" --commit-lock-file

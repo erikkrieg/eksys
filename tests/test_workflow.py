@@ -1,7 +1,9 @@
 """Behavior tests for the rebuild workflow.
 
 Real Nix evaluates, locks, and builds disposable flakes in a temporary
-directory. Only machine identity, GitHub authentication, and root are faked.
+directory. Remote deployment tests stub SSH and the Nix client so they never
+contact a server. Local workflow tests fake machine identity, GitHub
+authentication, and root.
 The stand-in for sudo runs the privileged step as this user, but like root it
 cannot fetch the user's private flake inputs, and it records changes to the
 system profile instead of making them. The stand-in system's darwin-rebuild
@@ -181,6 +183,55 @@ class TargetSelectionTests(Workspace):
         result = self.select("darwinConfigurations")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(result.stdout.strip(), "")
+
+
+class RemoteRebuildTests(Workspace):
+    def setUp(self):
+        super().setUp()
+        with Path(self.env["BASH_ENV"]).open("a") as fakes:
+            fakes.write(r"""
+ssh() {
+  printf '%s\n' "$@" > ssh-args
+  echo "${REMOTE_HOST:-icecream}"
+}
+nix() {
+  printf '%s\n' "$@" > nix-args
+  return "${REBUILD_STATUS:-0}"
+}
+""")
+
+    def test_preview_and_deploy_target_one_matching_host(self):
+        for host, args, action in (("icecream", [], "dry-activate"),
+                                   ("chips", ["boot"], "boot"),
+                                   ("june", ["switch"], "switch")):
+            with self.subTest(host=host, action=action):
+                result = self.run_command(JUST, "remote", host, *args, REMOTE_HOST=host)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                ssh = (self.repo / "ssh-args").read_text().splitlines()
+                self.assertIn("StrictHostKeyChecking=yes", ssh)
+                self.assertEqual(ssh[-3:], [f"ek@{host}", "hostname", "-s"])
+                nix = (self.repo / "nix-args").read_text().splitlines()
+                self.assertEqual(nix[nix.index("--") + 1], action)
+                self.assertEqual(nix[nix.index("--flake") + 1], f".#{host}")
+                for flag in ("--build-host", "--target-host"):
+                    self.assertEqual(nix[nix.index(flag) + 1], f"ek@{host}")
+                self.assertIsNone(self.remembered())
+
+    def test_invalid_requests_never_connect(self):
+        for args in (("new_host",), ("--help",), ("icecream", "reboot")):
+            result = self.run_command(JUST, "remote", *args)
+            self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.repo / "ssh-args").exists())
+        self.assertFalse((self.repo / "nix-args").exists())
+
+    def test_wrong_machine_stops_before_rebuild(self):
+        result = self.run_command(JUST, "remote", "chips", "switch", REMOTE_HOST="icecream")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse((self.repo / "nix-args").exists())
+
+    def test_rebuild_errors_reach_the_caller(self):
+        result = self.run_command(JUST, "remote", "icecream", REBUILD_STATUS="1")
+        self.assertNotEqual(result.returncode, 0)
 
 
 class RebuildTests(Workspace):
