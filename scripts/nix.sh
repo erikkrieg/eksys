@@ -84,13 +84,41 @@ remember_target() {
   printf '%s\n' "$1" > "$target_file"
 }
 
+rebuild_remote() {
+  local host=$1 action=$2 remote actual
+  case "$host" in
+    icecream|chips|june) ;;
+    *) echo "Unknown homelab host: $host" >&2; return 1 ;;
+  esac
+  case "$action" in
+    dry-activate|boot|switch) ;;
+    *) echo "Expected dry-activate, boot or switch" >&2; return 1 ;;
+  esac
+
+  remote="ek@$host"
+  local ssh_opts=(-o StrictHostKeyChecking=yes -o ForwardAgent=no -o ConnectTimeout=10)
+  actual=$(ssh "${ssh_opts[@]}" "$remote" hostname -s)
+  if [ "$actual" != "$host" ]; then
+    echo "Expected $host, but $remote reports $actual" >&2
+    return 1
+  fi
+
+  # Keep the controller's rebuild client when deploying from macOS to Linux.
+  NIX_SSHOPTS="${ssh_opts[*]}" nix "${nix_flags[@]}" run --no-write-lock-file \
+    --inputs-from . nixpkgs#nixos-rebuild -- "$action" --no-reexec \
+    --flake ".#$host" --build-host "$remote" --target-host "$remote" \
+    --sudo --no-write-lock-file
+}
+
 # Sourcing this file loads the helpers above without running a workflow.
 [ "${BASH_SOURCE[0]}" = "$0" ] || return 0
 
 raise_fds
 configure_auth
 
-if [ "${1:-}" = rebuild ]; then
+if [ "${1:-}" = remote ]; then
+  rebuild_remote "$2" "${3:-dry-activate}"
+elif [ "${1:-}" = rebuild ]; then
   namespace=$(platform_namespace)
   explicit=${2:-}
   target=$explicit

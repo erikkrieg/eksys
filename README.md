@@ -88,6 +88,31 @@ the system you built, rebuilding exactly once after a successful update, and
 standing in for GitHub. They do not update this checkout, touch remembered
 targets, or activate a host. Python is not needed for normal use.
 
+## Managing the homelab from a Mac
+
+Run the following commands from this checkout. Start with a preview.
+
+```sh
+just remote icecream
+```
+
+The pinned `nixos-rebuild` client evaluates the local flake and builds on the
+selected Linux host. The preview runs `dry-activate` and reports the changes.
+It leaves the boot selection and running generation alone. The remote checkout
+and the Mac's remembered rebuild target are unchanged.
+
+After reviewing the preview, choose one action.
+
+- `just remote icecream boot` stages a generation for the next reboot. Use this
+  for kernel upgrades. Check the boot menu and keep console access available.
+- `just remote icecream switch` activates immediately and sets the boot default.
+  Restarting networking or SSH can interrupt the connection.
+
+The command accepts one of `icecream`, `chips` or `june`. It checks the SSH host
+key and remote hostname and needs SSH access as `ek` with passwordless sudo.
+Before upgrading an older K3s server, review its datastore and Kubernetes
+version separately. Only `icecream` has the legacy cluster services disabled.
+
 ## Binary caches
 
 All hosts use [Numtide's signed binary cache](https://github.com/numtide/llm-agents.nix#binary-cache)
