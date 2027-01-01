@@ -27,7 +27,7 @@ let
     assert system.users.users.ek.linger && rex.enable;
     assert !rex.allowAnonymous && rex.extraListen == [ ] && !rex.tailscale.enable;
     assert home.systemd.user.services.rex.Unit.X-SwitchMethod == "keep-old";
-    assert lib.any (pkg: lib.getName pkg == "codex") home.home.packages;
+    assert lib.all (pkg: builtins.elem pkg (map lib.getName home.home.packages)) [ "codex" "bubblewrap" ];
     assert lib.hasInfix "codex" home.home.activation.rexAgentSetup.data;
     assert !home.programs.zellij.enable && !(lib.hasInfix "zellij" home.programs.zsh.initContent);
     assert home.programs.alacritty.enable == system.services.xserver.enable;
