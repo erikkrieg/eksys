@@ -24,6 +24,6 @@
   system.primaryUser = "ek";
   home-manager.users.ek.programs.zsh.shellAliases.mt = "myr-todo";
 
-  # Disabling until I'm ready to commit to replacing wg with tailscale
-  # services.tailscale.overrideLocalDns = true;
+  # tailscaled manages this resolver and rejects symlinks outside /etc/resolver.
+  environment.etc."resolver/ts.net".enable = false;
 }
