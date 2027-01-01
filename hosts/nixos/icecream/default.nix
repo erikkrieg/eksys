@@ -1,4 +1,7 @@
-{ config, pkgs, lib, modulesPath, ... }: {
+{ config, pkgs, lib, modulesPath, ... }:
+let
+  GiB = 1024 * 1024 * 1024;
+in {
   imports = [
     (modulesPath + "/installer/scan/not-detected.nix")
     (import ../disks.nix { disks = [ "/dev/disk/by-id/wwn-0x5001b44e6fcf5919" ]; })
@@ -12,6 +15,13 @@
 
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
+  fileSystems."/boot".options = [ "umask=0077" ];
+
+  services.smartd = {
+    enable = true;
+    autodetect = false;
+    devices = [ { device = config.disko.devices.disk.main.device; } ];
+  };
 
   networking.hostName = "icecream";
   networking.networkmanager.enable = true;
@@ -24,7 +34,13 @@
   systemd.targets.hibernate.enable = false;
   systemd.targets.hybrid-sleep.enable = false;
 
-  nix.extraOptions = ''experimental-features = nix-command flakes'';
+  nix.settings = {
+    # Leave room for interactive agents on this four-core, eight-thread host.
+    max-jobs = 2;
+    cores = 3;
+    min-free = 4 * GiB;
+    max-free = 8 * GiB;
+  };
 
   users.users.ek = {
     isNormalUser = true;
@@ -44,6 +60,7 @@
 
   environment.systemPackages = with pkgs; [
     git
+    smartmontools
     vim
   ];
 
