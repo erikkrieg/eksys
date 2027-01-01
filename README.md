@@ -136,11 +136,16 @@ rex -S icecream ls
 ssh icecream 'systemctl --user is-active rex; codex login status'
 ```
 
-For a new server, sign in once with `ssh -t icecream codex login --device-auth`
-and follow the private prompt. In the desktop app, open **Settings → Connections**,
-enable the SSH host and select a remote project such as `/home/ek/eksys`.
-Use `/hooks` in Codex to review Rex's session hook. The desktop app starts
-the Codex app server through SSH. Neither app needs a public listener.
+In Rex, choose the host in the sidebar. If a saved host is disconnected,
+check [Settings → Remote Hosts](https://www.superlogical.com/rex/docs/reference/mac-settings#remote-hosts)
+for SSH prompts or connection errors.
+
+In ChatGPT desktop, open **Settings → Connections**, enable the SSH host,
+sign in there and select a remote project such as `/home/ek/eksys`. If the app
+cannot start sign-in and your account supports device codes, use
+`ssh -t icecream codex login --device-auth`. Use `/hooks` in Codex to review
+Rex's session hook. The desktop app starts the Codex app server through SSH.
+Neither app needs a public listener.
 
 ## Binary caches
 
