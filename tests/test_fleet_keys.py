@@ -5,14 +5,17 @@ from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
 import os
+import pwd
 import subprocess
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from scripts import fleet_keys
+from scripts import fleet_deploy, fleet_keys, fleet_transport
 
 
 HOST = "alpha"
+ADDRESS = "100.64.0.1"
+KNOWN_HOSTS = "/private/test path/alpha.known_hosts"
 TITLE = "eksys-fleet/alpha"
 KEYS = "repos/erikkrieg/eksys-fleet/keys"
 WIRE = b"\0\0\0\x0bssh-ed25519\0\0\0\x20" + bytes(range(32))
@@ -25,6 +28,16 @@ ENTRY = {"title": TITLE, "key": PUBLIC, "read_only": True, "id": 42}
 
 class FleetKeyTests(unittest.TestCase):
     def setUp(self):
+        resolve = patch.object(fleet_keys.fleet_peer, "resolve",
+                               return_value=Mock(address=ADDRESS, known_hosts=KNOWN_HOSTS))
+        self.resolve = resolve.start()
+        self.addCleanup(resolve.stop)
+        helper = patch.object(fleet_transport, "helper")
+        self.helper = helper.start()
+        self.addCleanup(helper.stop)
+        status = patch.object(fleet_deploy, "status", return_value={"phase": "ready"})
+        self.status = status.start()
+        self.addCleanup(status.stop)
         transport = patch.object(fleet_keys.subprocess, "run")
         self.transport = transport.start()
         self.addCleanup(transport.stop)
@@ -52,7 +65,8 @@ class FleetKeyTests(unittest.TestCase):
             self.assertGreater(call.kwargs["timeout"], 0)
 
     def test_inspect_strict_ssh_then_paginated_github_without_changes(self):
-        with patch.dict(os.environ, {"GH_TOKEN": "private-detail", "GH_DEBUG": "api"}):
+        with patch.dict(os.environ, {"GH_TOKEN": "private-detail", "GH_DEBUG": "api",
+                                     "SSH_AUTH_SOCK": "/private/agent"}):
             self.invoke(["inspect", HOST], SERVER, [[]])
         self.assertIn(TITLE, self.output)
         self.assertIn(FINGERPRINT, self.output)
@@ -60,12 +74,21 @@ class FleetKeyTests(unittest.TestCase):
         ssh, listing = self.calls
         argv = ssh.args[0]
         self.assertEqual(argv[:3], ["/usr/bin/ssh", "-F", "/dev/null"])
-        self.assertEqual(argv[-3:], ["--", HOST, "cat /run/eksys-fleet-key/id_ed25519.pub"])
+        self.resolve.assert_called_once_with(HOST)
+        self.assertEqual(argv[-3:-1], ["--", ADDRESS])
+        login = pwd.getpwuid(os.getuid()).pw_name
+        self.assertEqual(argv[argv.index("-l") + 1], login)
+        self.assertEqual(argv[-1], f'test "$(id -un)" = {login} && test "$(id -u)" -gt 0 && '
+                         "cat /run/eksys-fleet-key/id_ed25519.pub")
         for flag in ("-n", "-a", "-T", "-x", "BatchMode=yes", "StrictHostKeyChecking=yes",
-                     "UpdateHostKeys=no", "ClearAllForwardings=yes"):
+                     "UpdateHostKeys=no", "ClearAllForwardings=yes", "HostKeyAlias=alpha",
+                     f'UserKnownHostsFile="{KNOWN_HOSTS}"', "GlobalKnownHostsFile=/dev/null",
+                     "IdentityAgent=none", "PubkeyAuthentication=no", "PreferredAuthentications=none",
+                     "HostKeyAlgorithms=ssh-ed25519", "VerifyHostKeyDNS=no"):
             self.assertIn(flag, argv)
         self.assertEqual(ssh.kwargs["stdin"], subprocess.DEVNULL)
         self.assertNotIn("GH_TOKEN", ssh.kwargs["env"])
+        self.assertNotIn("SSH_AUTH_SOCK", ssh.kwargs["env"])
         self.assertNotIn("GH_DEBUG", listing.kwargs["env"])
         self.assertEqual(listing.args[0], ["gh", "api", "--hostname", "github.com",
                                           "--method", "GET", KEYS, "--paginate", "--slurp"])
@@ -89,6 +112,28 @@ class FleetKeyTests(unittest.TestCase):
         for action in ("inspect", "register", "revoke"):
             args = [action, HOST] + ([] if action == "inspect" else [FINGERPRINT])
             self.invoke(args, success=False, platform="linux")
+        self.invoke(["register", HOST, "SHA256:bad"], success=False)
+        self.helper.assert_not_called()
+        self.resolve.assert_not_called()
+
+    def test_manual_registration_requires_successful_deployment(self):
+        for phase in ("new", "prepared", "waiting", "restoring", "reverted", "review", "committed"):
+            self.status.return_value = {"phase": phase}
+            self.invoke(["register", HOST, FINGERPRINT], success=False)
+            self.assertIn("confirmed deployment", self.output)
+            self.assertFalse(self.calls)
+        self.resolve.assert_not_called()
+        self.status.return_value = {"phase": "ready"}
+        self.invoke(["register", HOST, FINGERPRINT], SERVER, [[ENTRY]])
+        self.assertIn("Already registered read-only", self.output)
+        self.status.assert_called_with(self.helper.return_value.__enter__.return_value, HOST)
+        self.status.side_effect = subprocess.CalledProcessError(23, "private-detail")
+        self.invoke(["register", HOST, FINGERPRINT], success=False)
+        self.assertFalse(self.calls)
+        self.helper.reset_mock()
+        self.invoke(["inspect", HOST], SERVER, [[ENTRY]])
+        self.invoke(["revoke", HOST, FINGERPRINT], [[]])
+        self.helper.assert_not_called()
 
     def test_server_must_return_one_well_formed_ed25519_record(self):
         bad_header = b"ssh-ed25519 " + base64.b64encode(b"x" + WIRE[1:])
@@ -153,6 +198,23 @@ class FleetKeyTests(unittest.TestCase):
         self.invoke(["revoke", HOST, FINGERPRINT], [[]])
         self.assertIn("Already absent", self.output)
         self.assertEqual(len(self.calls), 1)
+        self.resolve.assert_not_called()
+
+    def test_key_inspection_and_registration_require_current_approved_identity(self):
+        self.resolve.side_effect = ValueError("Tailscale identity mismatch")
+        for args in (["inspect", HOST], ["register", HOST, FINGERPRINT]):
+            self.invoke(args, success=False)
+            self.assertIn("identity mismatch", self.output)
+            self.assertFalse(self.calls)
+
+    def test_manual_registration_checks_first_receipt_and_can_repair_a_committed_update(self):
+        self.status.return_value = {"phase": "enrolling", "fingerprint": fleet_keys.key_material(OTHER)[1]}
+        self.invoke(["register", HOST, FINGERPRINT], success=False)
+        self.assertIn("differs from the successful trial", self.output)
+        self.assertFalse(self.calls)
+        self.status.return_value = {"phase": "committed", "kind": "update"}
+        self.invoke(["register", HOST, FINGERPRINT], SERVER, [[ENTRY]])
+        self.assertIn("Already registered read-only", self.output)
 
     def test_revocation_stops_if_entry_changes(self):
         for changed in (dict(ENTRY, id=17), dict(ENTRY, key=OTHER),
@@ -165,7 +227,7 @@ class FleetKeyTests(unittest.TestCase):
                       subprocess.TimeoutExpired("private-detail", 30),
                       subprocess.CalledProcessError(1, "private-detail")):
             self.invoke(["inspect", HOST], error, success=False)
-            self.assertIn("known_hosts", self.output)
+            self.assertIn("Tailscale SSH", self.output)
             self.invoke(["revoke", HOST, FINGERPRINT], error, success=False)
             self.assertIn("GitHub request failed", self.output)
         self.invoke(["inspect", HOST], SERVER, b"private-detail", success=False)

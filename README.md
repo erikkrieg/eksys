@@ -24,7 +24,7 @@ Mac and work targets run independently of `eksys-fleet`.
 
 - **Work Mac and VMs** — Keep the existing target and `just b`. Work profiles use this repository only.
 - **Personal Mac** — An old bare `eksys` selection stops for a one-time choice. Select `fleet/eksys` to keep managed fleet access. Choosing `public/eksys` removes the managed aliases and Linux builder.
-- **Servers** — Use [`just deploy NAME`](#provision-or-update-a-server) from the Mac for the first switch and later updates. Review the private migration guide before changing an existing installation.
+- **Servers** — Use [`just deploy NAME`](#provision-or-update-a-server) from the Mac for enrollment and later updates. Review the private migration guide before changing an existing installation.
 - **Installation media** — [Console-based ISO images](iso/README.md) and [an explicit-disk layout](hosts/nixos/README.md) remain independent of machine profiles. Rebuilding never partitions a disk.
 
 ## Check before switching
@@ -51,9 +51,9 @@ copy if present, otherwise the current private `main`.
 | `just deploy NAME` | Enroll or update a NixOS server at the latest published private commit |
 | `just deploy NAME REV` | Use a specific full private commit for that server |
 | `just bt ek_pro`, `just bt dev_vm` or `just bt dev_vm_agent` | Rebuild and remember that work target |
-| `just b` | Reuse the remembered target. No Git pull or fleet refresh. |
+| `just b` | Rebuild the remembered target. On a NixOS server this only builds from the saved source. |
 | `just update fleet` | Refresh the personal Mac's selected fleet data from private `main`. Supply `REV` to choose a commit. |
-| `just update fleet previous` | Reapply the previous saved private revision with the current local entrypoint |
+| `just update fleet previous` | Reapply the previous connection file on the Mac. On a server this only builds the previous saved revision. |
 
 After a successful switch the target is remembered on that machine in
 `${XDG_STATE_HOME:-~/.local/state}/eksys/target`. Without a saved target,
@@ -67,34 +67,54 @@ after they reach the public repository and its private source pin advances.
 
 ## Provision or update a server
 
-From a trusted public checkout on the Mac, use the same command every time.
-Replace `NAME` with the short hostname of an opted-in NixOS server.
+From a trusted checkout on the **Mac**, use the same command for enrollment,
+updates and recovery. Replace `NAME` with the opted-in server's short name.
 
 ```sh
 just deploy NAME
 ```
 
-| State | What happens |
+**Leave the Mac awake for confirmation.** A Tailscale restart can drop SSH.
+The server runs an independent trial, keeps the previous boot choice and
+starts a five-minute countdown once the new system passes its checks.
+
+![The Mac verifies and approves a prebuilt system. The server tests it under a watchdog. A new Tailscale login and password sudo allow saving for boot. Otherwise the server attempts to restore the previous system.](docs/diagrams/deploy.svg)
+
+### Before enrollment
+
+- [ ] Start with [installed NixOS](hosts/nixos/README.md), Bash, tar, Nix, a working console, a second login and a known-good boot generation. Confirm the operator has a usable sudo password.
+- [ ] Ensure [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh) allows the Mac to reach the same non-root login on the server. Leave the policy and login in place during deployment.
+- [ ] Use a Mac with the Tailscale app or CLI, a trusted copy of this checkout and `gh` with repository read and [deploy key administration](https://docs.github.com/en/rest/deploy-keys/deploy-keys#create-a-deploy-key) access for enrollment. Ordinary updates use the server's own key.
+- [ ] Pause other sessions sharing the operator account. Processes using that account can edit the helpers or saved source. Verify both before sudo.
+
+### During deployment
+
+| Step | What to expect |
 | --- | --- |
-| First deployment | The Mac stages public helpers and a filtered private snapshot over SSH. Both machines must agree on the exact source, derivation and system. |
-| System change | Review the resolved commit, approve the **persistent switch** and enter the server's sudo password when prompted. |
-| First key | Compare the fingerprint on the server console with the Mac prompt. Approve one read-only registration. The server verifies a fresh fetch. |
-| Already enrolled | The server fetches through its own key. You can also run the same command from a current public checkout on that server. |
-| System unchanged | Skip the build, switch and key registration. A newer commit producing the same output only updates saved data. |
-| Interrupted | Rerun the command to resume a recorded enrollment. A failed fetch or unexpected OS rollback stops the command for review. |
+| Verify the device once | Match the device ID and advertised SSH fingerprint independently using the commands in the prompt. The [Mac binding](scripts/fleet_peer.py) stays private. A mismatch stops the command. |
+| Resolve and build | The first run compares the filtered source, derivation and system on both machines. Later runs fetch on the server. A matching system skips activation and key registration. |
+| Approve a change | Review the commit, current and proposed outputs and changed units. Type `yes` to start a **temporary** trial. Enter the server's sudo password if asked. |
+| Reconnect | The Mac opens fresh, strictly verified Tailscale SSH sessions. Enter the sudo password again to confirm the tested system for boot. The [server worker](scripts/fleet_trial.py) checks services and both system paths before reporting success. |
+| Register once | After a successful first trial, compare the **deploy key** fingerprint on the trusted console with the Mac prompt. Approve one read-only key. The server verifies a fresh fetch of the same commit. |
 
-### Before the first switch
+The [SSH helper](scripts/fleet_transport.py) uses the Mac login and the peer's
+tailnet address. It bypasses SSH aliases and proxies, disables forwarding and
+connection sharing, and checks its own host key file. The Nix builder key is
+configured separately. No remote checkout or personal GitHub credential is required.
 
-- Verify console access, a second login, password sudo and a bootable rollback generation. See the private rollout guide.
-- Verify the SSH host key independently and add the short name to the Mac's `known_hosts`. The helper uses the Mac login, bypasses SSH configuration and disables forwarding.
-- The Mac needs `gh` with repository read and [deploy key administration](https://docs.github.com/en/rest/deploy-keys/deploy-keys#create-a-deploy-key) access for enrollment. Keep personal GitHub credentials off the server.
-- A reachable NixOS installation with Bash, tar and Nix is sufficient. The Mac supplies [temporary public helpers](scripts/fleet_transport.py) without editing a remote checkout.
+### If a deployment stops
 
-`just deploy NAME` resolves `main` once per deployment. For a reproducible
-target, use `just deploy NAME REV`. For review without activation, use
-`just check fleet/NAME REV`. A lost host's key can be revoked from the Mac
-with `just fleet-key revoke NAME FINGERPRINT`. Revocation leaves cached
-snapshots and installed generations intact.
+| Situation | Next step |
+| --- | --- |
+| Disconnected, sleeping Mac or lost response | Rerun `just deploy NAME` on the same Mac. It checks the recorded attempt before looking up a newer commit. The original deadline still applies. |
+| No confirmation | The server attempts to restore the previous running system locally. If boot selection changed during a failed save it attempts to repair that too. Wait for a verified result before retrying. |
+| Unfinished registration | Rerun the command. It checks the confirmed trial, fingerprint and existing read-only key before resuming. |
+| Unknown outcome or failed recovery | Use the console. Inspect `/var/lib/eksys-deploy/receipt.json`, the journal and both system paths. Keep the last bootable generation available. Never delete the receipt to force enrollment. |
+| Failed fetch or lost machine | Repair access explicitly. Revoke a lost host's key from the Mac with `just fleet-key revoke NAME FINGERPRINT`. Cached files and installed generations remain. |
+
+- **Pick a commit.** `just deploy NAME` resolves `main` once. Use `just deploy NAME REV` for a full private commit or `just check fleet/NAME REV` for evaluation only.
+- **Build while the Mac sleeps.** On an enrolled server, `just deploy NAME` checks the latest revision and builds changes. Identical outputs can advance the saved pin. Server-local `just b`, `just bt` and `just update fleet REV` only build. Use the Mac to activate a changed system.
+- **Keep a rescue path.** Restoring a configuration cannot undo mutable data changes or external grants, fix a power failure or prove the next boot. Test kernel and bootloader changes with a supervised reboot.
 
 ## Fleet access and recovery
 
@@ -106,7 +126,7 @@ snapshots and installed generations intact.
 | Server | Its service can read the entire private repository. The returned snapshot includes shared inventory, policy, only this host's directory and the fleet lock. Use a machine trusted to read the repository. |
 | Local state | The `fleet/NAME` directory beside the saved target holds digests, revision records and verified data. Keep these files private. A missing or modified payload stops the rebuild. |
 | Evaluation | The isolated store and cache default to `${XDG_CACHE_HOME:-~/.cache}/eksys-fleet`. `FLEET_EVAL_DIR` can select another absolute directory owned by the login with mode `0700` outside the checkout. First use can download several GiB. |
-| Activation | Build as the user and hand the exact checked system path to sudo. NixOS needs `nixos-rebuild` with `--store-path` support. Only a successful activation promotes the candidate pin. |
+| Activation | On NixOS the verified store worker uses `nixos-rebuild test --store-path` and `boot --store-path`. A changed output requires a durable success record before the pin advances. |
 
 - **Access** — Keep credentials, tokens and private keys outside Git and Nix evaluation. The private connection file contains operational identifiers. The [Nix store](https://nix.dev/manual/nix/2.35/store/secrets), generated files, logs and builders may expose evaluated values. Processes with the same account share access.
 - **Mac aliases** — Keep local OpenSSH additions in `~/.ssh/config.local`. The managed entries set the login and disable agent forwarding before local defaults. Disable `enableBuilder` in [the Mac constructor](hosts/darwin/default.nix) to retain SSH and Rex without Linux offloading. Verify a changed builder key at the server console. Darwin builds stay local.
@@ -179,12 +199,16 @@ Run `just test` for local checks.
 
 - **Workstations** — Client format, SSH and Rex settings, local edits and target selection.
 - **Enrollment** — Seed verification, matching fingerprints, read-only registration and offline revocation.
-- **Recovery** — Lock handling, failed activation, cached rebuilds and previous revisions.
+- **Recovery** — Lock handling, disconnected sessions, interrupted registration, cached builds and rollback.
 
 Tests use disposable Nix stores, generated data, local Git repositories and
 stand-ins for GitHub, SSH and privileged actions. Fleet commands and tests
 use Python 3.9+ and can request a pinned interpreter from Nix when Python
 is absent.
+
+On x86_64 Linux, run [`just test-deploy-vm`](tests/vm/README.md) for the
+separate QEMU rehearsal with real NixOS generations, systemd, SSH and sudo.
+The guest has a loopback stand-in for Tailscale and no external network.
 
 ## Binary caches
 

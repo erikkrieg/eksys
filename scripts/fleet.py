@@ -209,6 +209,27 @@ def read_private(path):
     return path.read_bytes()
 
 
+def sync_dir(path):
+    fd = os.open(path, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def save_private(path, data):
+    """Replace one file durably, without following the previous entry."""
+    with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+        staged = Path(tmp) / "data"
+        with staged.open("xb") as stream:
+            os.fchmod(stream.fileno(), 0o600)
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(staged, path)
+        sync_dir(path.parent)
+
+
 def state_dir():
     return Path(os.getenv("XDG_STATE_HOME") or Path.home() / ".local/state") / "eksys"
 
@@ -221,6 +242,10 @@ def parse_seed(blob, name):
             "Bootstrap source must name this NixOS host and a full commit.")
     raw = server_source(archive, name)
     return {"revision": revision, "sha256": hashlib.sha256(raw).hexdigest()}, raw
+
+
+class Busy(ValueError):
+    pass
 
 
 @contextmanager
@@ -238,7 +263,7 @@ def activation_lock(state, action):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError("Another fleet rebuild is in progress.") from exc
+            raise Busy("Another fleet rebuild is in progress.") from exc
         yield
 
 
@@ -385,10 +410,16 @@ def stage_selection(directory, saved, pin, raw, *, enrolling=False):
         (stage / "data").write_bytes(raw)
         (stage / "pin").write_text(json.dumps(record, indent=2) + "\n")
         (stage / "target").write_text(f"fleet/{directory.name}\n")
+        for item in ("data", "pin", "target"):
+            with (stage / item).open("rb") as stream:
+                os.fsync(stream.fileno())
         yield
         os.replace(stage / "data", directory / pin["sha256"])
+        sync_dir(directory)
         os.replace(stage / "pin", directory / "pin.json")
+        sync_dir(directory)
         os.replace(stage / "target", state_dir() / "target")
+        sync_dir(state_dir())
 
 
 def run(action, target, revision):
@@ -411,6 +442,11 @@ def run(action, target, revision):
         if action != "check" or directory.exists():
             directory = private_dir(private_dir(state / "fleet") / name)
         saved = saved_state(directory)
+        if not mac and action != "check":
+            # Only the external Mac can test inbound access. Local builds
+            # (including a cached rebuild) never change either system link.
+            require(not os.path.lexists(directory / "pending.json"),
+                    f"A trial is pending. Resume 'just deploy {name}' on the Mac.")
         require(action == "check" or not saved.get("enrolling"),
                 f"Resume 'just deploy {name}' on the Mac before another switch.")
         pin, raw = resolve(action, revision, directory, saved)
@@ -418,26 +454,24 @@ def run(action, target, revision):
         bootstrap = bool(SEED.fullmatch(revision))
         build, record = prepare(name, raw, temp, cache, env, bootstrap=bootstrap)
         if action == "check":
-            if bootstrap or mac:
-                selector = revision if bootstrap else pin["revision"]
-                print(f"Select the checked revision on its host with 'just bt {target} {selector}'.",
+            if mac:
+                print(f"Select the checked revision on its host with 'just bt {target} {pin['revision']}'.",
                       file=sys.stderr)
             else:
-                print(f"Deploy this revision with 'just deploy {name} {pin['revision']}'.", file=sys.stderr)
+                print(f"Deploy this revision on the Mac with 'just deploy {name} {pin['revision']}'.",
+                      file=sys.stderr)
             return
         output = subprocess.check_output(build, text=True, env=env).strip()
         require(record["system"] == output, "Build produced a different output than the checked system.")
+        if not mac:
+            print(f"Built {output}. No system or selection changed.\n"
+                  f"To activate, run 'just deploy {name} {pin['revision']}' on the Mac.", file=sys.stderr)
+            return
         pin.update(record)
         with stage_selection(directory, saved, pin, raw):
             # All Nix work is complete before requesting administrator access.
-            subprocess.run(["bash", "./scripts/activate.sh", "darwin" if mac else "nixos", output],
+            subprocess.run(["bash", "./scripts/activate.sh", "darwin", output],
                            check=True, env=env)
-        if bootstrap:
-            try:
-                (state / "seeds" / revision).unlink(missing_ok=True)
-            except OSError:
-                print("Enrolled successfully. Remove the old bootstrap file from the seeds directory.",
-                      file=sys.stderr)
 
 
 def main():

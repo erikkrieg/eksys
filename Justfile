@@ -12,7 +12,7 @@ auth-git:
   @if test -f /etc/NIXOS; then echo "Keep personal GitHub credentials off the fleet. Use fleet-key on your Mac." >&2; exit 1; fi
   gh auth login -p ssh -w
 
-# Provision or update a NixOS server from the Mac, or update it locally once enrolled
+# Deploy through Tailscale SSH from the Mac. A server can prepare its own build.
 deploy HOST REV="main":
   @bash ./scripts/nix.sh deploy "$1" "$2"
 
@@ -31,7 +31,7 @@ fetch:
   git checkout "$(git symbolic-ref --short refs/remotes/origin/HEAD | sed 's|^origin/||')"
   git pull
 
-# Rebuild system, using the remembered target or the matching hostname
+# Rebuild the saved or matching target. On a NixOS server this only builds.
 rebuild:
   bash ./scripts/nix.sh rebuild
 
@@ -39,7 +39,7 @@ rebuild:
 check TARGET REV="":
   @bash ./scripts/nix.sh check "$1" "$2"
 
-# Rebuild and remember a target. Fleet targets accept a commit as the second argument.
+# Select a workstation target or build a server revision without activating it
 rebuild-target TARGET REV="":
   @bash ./scripts/nix.sh rebuild "$1" "$2"
 
@@ -60,6 +60,11 @@ upgrade-apps:
 # Test target selection, client rendering, updates and activation with stand-ins
 test:
   @bash ./scripts/nix.sh test
+
+# Rehearse losing SSH, password sudo, rollback and boot selection in a disposable NixOS VM
+[linux]
+test-deploy-vm:
+  nix-build tests/vm --no-out-link --option builders '' --max-jobs 2 --cores 2
 
 # Write ISO to USB device. Example: just flash results/iso/nixos... /dev/sdc
 flash ISO DEVICE:

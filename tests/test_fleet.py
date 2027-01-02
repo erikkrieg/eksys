@@ -15,7 +15,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import fleet, fleet_seed
 
@@ -226,15 +226,18 @@ class ProvisioningTests(unittest.TestCase):
         with patch.object(sys, "platform", "darwin"), \
                 patch.dict(os.environ, GH_TOKEN="private"), \
                 patch.object(fleet, "api", return_value=server_bundle()) as api, \
-                patch.object(subprocess, "run") as ssh, redirect_stdout(output):
+                patch.object(fleet_seed.fleet_keys.fleet_peer, "resolve",
+                             return_value=Mock(address="100.64.0.2", known_hosts="/tmp/stub")), \
+                patch.object(fleet_seed.fleet_keys, "run_ssh") as ssh, redirect_stdout(output):
             fleet_seed.send("node", FIRST)
         api.assert_called_once_with("tarball/" + FIRST)
         kwargs = ssh.call_args.kwargs
-        self.assertNotIn("GH_TOKEN", kwargs["env"])
-        self.assertEqual(ssh.call_args.args[0][-2:], ["node", fleet_seed.RECEIVER])
+        self.assertNotIn("GH_TOKEN", ssh.call_args.args[1])
+        self.assertEqual(ssh.call_args.args[0][-2], "100.64.0.2")
+        self.assertTrue(ssh.call_args.args[0][-1].endswith(fleet_seed.RECEIVER))
         self.assertNotIn("-n", ssh.call_args.args[0])
         self.assertIn("StrictHostKeyChecking=yes", ssh.call_args.args[0])
-        blob = kwargs["input"]
+        blob = kwargs["data"]
         self.assertEqual(blob, f"node {FIRST}\n".encode() + fleet.server_source(server_bundle(), "node"))
         ticket = "seed-" + hashlib.sha256(blob).hexdigest()
         self.assertIn(ticket, output.getvalue())
@@ -436,18 +439,25 @@ echo "$1 $2" >> "$HOME/events"
         pin = {"revision": FIRST, "sha256": hashlib.sha256(data).hexdigest()}
         with patch.object(fleet, "local_server", return_value="node"), \
                 patch.object(fleet, "fetch_server", return_value=(pin, data)) as fetch:
-            self.run_fleet("select", FIRST, target="fleet/node")
+            # A previous confirmed deployment left a successful selection.
+            directory = fleet.private_dir(fleet.private_dir(self.target.parent / "fleet") / "node")
+            with fleet.stage_selection(directory, {}, pin, data):
+                pass
+            original = (directory / "pin.json").read_bytes()
+            self.assertIn("No system or selection changed",
+                          self.run_fleet("select", FIRST, target="fleet/node"))
             self.run_fleet("rebuild", target="fleet/node")
             fetch.assert_called_once_with("node", FIRST)
-            original = (self.pin.parent.parent / "node/pin.json").read_bytes()
             fetch.side_effect = ValueError("offline")
             with self.assertRaisesRegex(ValueError, "offline"):
                 self.run_fleet("update", SECOND, target="fleet/node")
-            self.assertEqual(original, (self.pin.parent.parent / "node/pin.json").read_bytes())
+            self.assertEqual(original, (directory / "pin.json").read_bytes())
+            (directory / "pending.json").write_text("{}")
+            for action in ("rebuild", "select", "update"):
+                with self.assertRaisesRegex(ValueError, "trial is pending"):
+                    self.run_fleet(action, target="fleet/node")
         self.assertEqual(self.target.read_text(), "fleet/node\n")
-        first, second = self.events.read_text().splitlines()
-        self.assertEqual(first, second)
-        self.assertTrue(first.startswith("nixos /nix/store/") and first.endswith("-server"))
+        self.assertFalse(self.events.exists())
 
     @patch.object(fleet, "local_server", return_value="node")
     def test_bootstrap_must_install_the_fetch_service(self, local):
@@ -471,23 +481,20 @@ echo "$1 $2" >> "$HOME/events"
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             self.assertFalse(self.target.exists() or self.events.exists())
             message = self.run_fleet("check", ticket, target="fleet/node")
-            self.assertIn(f"just bt fleet/node {ticket}", message)
+            self.assertIn(f"just deploy node {FIRST}", message)
             self.assertFalse(self.target.exists() or self.events.exists())
             path.write_bytes(blob + b"x")
             with self.assertRaisesRegex(ValueError, "digest"):
                 self.run_fleet("select", ticket, target="fleet/node")
             fleet_seed.receive(io.BytesIO(blob))
-            os.environ["FAIL_SWITCH"] = "yes"
-            with self.assertRaises(subprocess.CalledProcessError):
-                self.run_fleet("select", ticket, target="fleet/node")
+            message = self.run_fleet("select", ticket, target="fleet/node")
+            self.assertIn(f"just deploy node {FIRST}", message)
             self.assertTrue(path.exists())
-            self.assertFalse(self.target.exists())
-            del os.environ["FAIL_SWITCH"]
-            self.run_fleet("select", ticket, target="fleet/node")
-            self.assertFalse(path.exists())
-            self.run_fleet("rebuild", target="fleet/node")
-            pin = json.loads((self.target.parent / "fleet/node/pin.json").read_bytes())
-            self.assertEqual(pin["current"]["revision"], FIRST)
+            self.assertFalse(self.target.exists() or self.events.exists())
+            directory = fleet.private_dir(self.target.parent / "fleet/node")
+            pin = {"revision": FIRST, "sha256": hashlib.sha256(source).hexdigest()}
+            with fleet.stage_selection(directory, {}, pin, source):
+                pass
             with self.assertRaisesRegex(ValueError, "already enrolled"):
                 fleet_seed.receive(io.BytesIO(blob))
             with self.assertRaisesRegex(ValueError, "first enrollment"):

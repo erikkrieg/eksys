@@ -1,0 +1,131 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="394" viewBox="0 0 800 394" role="img" aria-labelledby="title desc">
+  <title id="title">Try a NixOS change over Tailscale SSH</title>
+  <desc id="desc">Approve a built system on the Mac. A watchdog on the server protects a temporary trial. Confirm over a fresh connection within five minutes of passing local checks to save the system. A missing confirmation triggers local recovery.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
+    .heading { font-size: 18px; font-weight: 600; }
+    .caption { font-size: 15px; }
+    .code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+    .left { text-anchor: start; }
+    path, rect, circle, ellipse, line, polyline, polygon { stroke-linecap: round; stroke-linejoin: round; }
+    .strong { stroke-width: 2.1; }
+    .blue-arrow { stroke-width: 1.7; marker-end: url(#blue-tip); }
+    .paper { fill: #ffffff; }
+    text { fill: #1c2633; }
+    .caption { fill: #4d5b6a; }
+    .face { fill: #ffffff; stroke: #758493; }
+    .side { fill: #edf2f7; stroke: #758493; }
+    .accent { fill: #d5eaff; stroke: #347cc8; }
+    .blue-box { fill: #eef6ff; stroke: #8fbced; }
+    .neutral-box { fill: #f7f9fc; stroke: #c8d2dd; }
+    .edge { fill: none; stroke: #758493; }
+    .blue-arrow, .blue-tip, .strong { fill: none; stroke: #347cc8; }
+    .detail { fill: none; stroke: #c8d2dd; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; }
+      text { fill: #edf3fa; }
+      .caption { fill: #b6c3d2; }
+      .face { fill: #0d1117; stroke: #93a3b7; }
+      .side { fill: #1d2735; stroke: #93a3b7; }
+      .accent { fill: #173656; stroke: #74b9ff; }
+      .blue-box { fill: #112339; stroke: #356494; }
+      .neutral-box { fill: #161e29; stroke: #3c4a5d; }
+      .edge { fill: none; stroke: #93a3b7; }
+      .blue-arrow, .blue-tip, .strong { fill: none; stroke: #74b9ff; }
+      .detail { fill: none; stroke: #3c4a5d; }
+    }
+  </style>
+  <defs>
+    <marker id="blue-tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="blue-tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <g id="laptop" stroke-width="1.25">
+      <path class="side" d="M35 7L139 16Q143 16 143 21L139 77L33 66Z" />
+      <path class="face" d="M34 8L137 17Q141 17 141 21L137 76L27 66L30 12Q30 8 34 8Z" />
+      <path class="side" d="M8 74L119 86L137 76V79L119 89L10 77Z" />
+      <path class="face" d="M27 66L137 76L119 86L8 74Z" />
+      <path class="detail" d="M30 69L129 78M24 71L123 80M61 76L84 78L80 80L57 78Z" />
+      <path class="face" d="M36 14L136 23L133 70L33 61Z" />
+      <path class="detail" d="M36 22L136 31M68 25L65 64M42 32L58 33M41 40L57 41M40 48L55 49" />
+      <path class="accent" d="M74 32L127 37L126 49L73 44Z" />
+      <path class="strong" d="M78 38L80 41L84 36M90 39L117 42" />
+      <path class="detail" d="M74 51L116 55M73 57L104 60" />
+      <circle cx="41" cy="18" r="1" class="side" />
+      <circle cx="46" cy="18.5" r="1" class="side" />
+    </g>
+    <g id="pc" stroke-width="1.35">
+      <path class="side" d="M11 45L110 66V87L11 65Z M110 66L144 35V56L110 87Z" />
+      <path class="face" d="M11 45L45 15L144 35L110 66Z" />
+      <path class="detail" d="M24 40L46 21L129 38M18 46L107 65M38 33L49 23M44 34L55 24M50 35L61 25M56 36L67 26M62 37L73 27M68 38L79 28" />
+      <path class="face" d="M42 56L56 59V65L42 62Z M64 61L78 64V70L64 67Z" />
+      <circle class="accent" cx="24" cy="57" r="4.2" />
+      <path class="edge" d="M116 65V76M122 60V71M128 54V65M134 49V60M140 43V54" />
+      <path class="strong" d="M90 70L99 72" />
+    </g>
+    <g id="terminal" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40" />
+      <path class="strong" d="M26 39L32 44L26 49M39 49H51" />
+      <path class="detail" d="M26 59H104M26 67H83M26 75H53" />
+    </g>
+  </defs>
+  <style>
+    .kept { fill: #effaf4; stroke: #8fcaaa; }
+    .restore { fill: #fff6ea; stroke: #e3a866; }
+    .green { fill: #11673d; }
+    .orange { fill: #8c4e10; }
+    .green-path, .orange-path { fill: none; stroke-width: 1.8; }
+    .green-path { stroke: #248257; }
+    .orange-path { stroke: #bf701d; }
+    @media (prefers-color-scheme: dark) {
+      .kept { fill: #0f291e; stroke: #357653; }
+      .restore { fill: #2c2118; stroke: #966331; }
+      .green { fill: #80dba9; }
+      .orange { fill: #ffc477; }
+      .green-path { stroke: #66cc96; }
+      .orange-path { stroke: #ffc477; }
+    }
+  </style>
+  <rect class="paper" width="800" height="394" rx="14"/>
+  <use xlink:href="#laptop" transform="translate(60 12)"/>
+  <path class="blue-arrow" d="M216 63H311"/>
+  <use xlink:href="#pc" transform="translate(321 11)"/>
+  <g transform="translate(443 80)">
+    <circle class="face" r="22" stroke-width="1.5"/>
+    <path class="strong" d="M0 -16A16 16 0 1 1 -15 -5M0 -10V0L7 5"/>
+    <circle class="accent" r="2.5"/>
+  </g>
+  <path class="blue-arrow" d="M491 63H580" stroke-dasharray="5 5"/>
+  <use xlink:href="#terminal" transform="translate(585 9)"/>
+  <g transform="translate(703 80)">
+    <circle class="accent" r="18" stroke-width="1.4"/>
+    <path class="strong" d="M-9 0L-3 6L9 -7"/>
+  </g>
+  <text class="heading" x="135" y="130">Approve on the Mac</text>
+  <text class="caption" x="135" y="154">Verify the Tailscale device.</text>
+  <text class="caption" x="135" y="174">Review the exact build.</text>
+  <text class="heading" x="400" y="130">Test on the server</text>
+  <text class="caption" x="400" y="154">Arm recovery first.</text>
+  <text class="caption" x="400" y="174">Keep the old boot choice.</text>
+  <text class="heading" x="665" y="130">Reconnect over SSH</text>
+  <text class="caption" x="665" y="154">Check the new system.</text>
+  <text class="caption" x="665" y="174">Request fresh sudo.</text>
+  <path class="blue-arrow" d="M665 188V202Q665 211 656 211H584"/>
+  <rect class="blue-box" x="228" y="190" width="344" height="43" rx="12"/>
+  <text class="heading" x="400" y="218">Confirmed within five minutes?</text>
+  <path class="green-path" d="M350 233V247Q350 257 340 257H210Q200 257 200 267V285M194 277L200 285L206 277"/>
+  <path class="orange-path" d="M450 233V247Q450 257 460 257H590Q600 257 600 267V285M594 277L600 285L606 277"/>
+  <text class="green" x="175" y="279">Yes</text>
+  <text class="orange" x="626" y="279">No</text>
+  <rect class="kept" x="12" y="294" width="376" height="90" rx="13"/>
+  <text class="heading green" x="200" y="322">Save for the next boot</text>
+  <text class="caption" x="200" y="347">Verify the saved generation.</text>
+  <text class="caption" x="200" y="367">Record success before enrolling a key.</text>
+  <rect class="restore" x="412" y="294" width="376" height="90" rx="13"/>
+  <text class="heading orange" x="600" y="322">Try to restore the old system</text>
+  <text class="caption" x="600" y="347">Recovery runs locally without the Mac.</text>
+  <text class="caption" x="600" y="367">Use the console if recovery fails.</text>
+</svg>

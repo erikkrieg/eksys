@@ -107,7 +107,7 @@
   <g id="enrollment">
     <rect class="orange-box" x="287" y="241" width="226" height="111" rx="12" />
     <text class="heading" x="400" y="269">Verify access</text>
-    <text class="caption" x="400" y="292">Check the SSH host key,</text>
+    <text class="caption" x="400" y="292">Check Tailscale SSH,</text>
     <text class="caption" x="400" y="313">a second login and sudo</text>
     <text class="caption" x="400" y="334">with a password.</text>
     <path class="blue-arrow" d="M522 296H548" />

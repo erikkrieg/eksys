@@ -33,11 +33,12 @@ def send(host, revision):
     # The operator gets the digest from this trusted Mac, never from the remote shell.
     ticket, blob = packet(host, revision, archive)
     try:
-        subprocess.run(fleet_keys.ssh_command(host, RECEIVER, stdin=True), input=blob,
-                       env=fleet_keys.ssh_environment(), timeout=120, check=True,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        fleet_keys.run_ssh(fleet_keys.ssh_command(host, RECEIVER, stdin=True),
+                           fleet_keys.ssh_environment(), data=blob, timeout=120, quiet=True)
+    except fleet_keys.fleet_peer.Disconnected:
+        raise
     except (OSError, subprocess.SubprocessError) as exc:
-        raise ValueError("Bootstrap transfer failed. Verify the SSH host key, login, ~/eksys checkout "
+        raise ValueError("Bootstrap transfer failed. Verify the Tailscale binding, login, ~/eksys checkout "
                          "and that the server has no saved fleet revision.") from exc
     print(f"Staged {revision} for {host}. No activation requested.")
     print(f"On the server run 'just check fleet/{host} {ticket}'.")
@@ -48,8 +49,9 @@ def receive(stream):
     fleet.require(name and name != "eksys" and fleet.HOST.fullmatch(name),
                   "Bootstrap reception requires a named NixOS host.")
     state = fleet.state_dir()
-    fleet.require(not (state / "fleet" / name / "pin.json").exists(),
-                  "A fleet revision is already enrolled.")
+    fleet.require(not any(os.path.lexists(state / "fleet" / name / file)
+                          for file in ("pin.json", "pending.json")),
+                  "A fleet revision is already enrolled or pending.")
     blob = stream.read(fleet.MAX_SOURCE + 131)
     fleet.require(len(blob) <= fleet.MAX_SOURCE + 130, "Oversized bootstrap source.")
     fleet.parse_seed(blob, name)
@@ -70,5 +72,5 @@ if __name__ == "__main__":
             send(*sys.argv[2:])
         else:
             sys.exit("Use 'just fleet-seed HOST REV' on the Mac.")
-    except (OSError, ValueError, tarfile.TarError, subprocess.CalledProcessError) as exc:
+    except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as exc:
         sys.exit(str(exc))

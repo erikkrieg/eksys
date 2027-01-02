@@ -107,7 +107,7 @@
     <text class="heading" x="665" y="226">NixOS server</text>
     <text class="code" x="665" y="263">fleet/NAME</text>
     <rect class="blue-box" x="545" y="295" width="240" height="65" rx="12" />
-    <text class="body" x="665" y="322">Reuse the saved private</text>
-    <text class="body" x="665" y="344">source for this host.</text>
+    <text class="body" x="665" y="322">Build the saved source.</text>
+    <text class="body" x="665" y="344">Deploy from the Mac.</text>
   </g>
 </svg>

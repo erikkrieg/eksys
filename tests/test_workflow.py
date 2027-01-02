@@ -340,15 +340,16 @@ class FleetDispatchTests(Workspace):
         self.assertIn("requires a selected fleet target", result.stderr)
         self.assertEqual(self.remembered(), "ek_pro")
 
-    def test_nixos_sudo_receives_only_a_prebuilt_system(self):
+    def test_nixos_has_no_direct_switch_bypass(self):
         # There is no sudo in PATH. Use a recording function in its place.
         with Path(self.env["BASH_ENV"]).open("a") as fakes:
             fakes.write('\nsudo() { echo "$*"; test -z "$NIX_CONFIG$GH_TOKEN$GITHUB_TOKEN"; }\n')
         path = "/nix/store/" + "a" * 32 + "-test-system"
         result = self.run_command(BASH, "scripts/activate.sh", "nixos", path,
                                   GH_TOKEN="synthetic", NIX_CONFIG="max-jobs = 2")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), f"-H nixos-rebuild switch --store-path {path}")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("just deploy HOST", result.stderr)
+        self.assertEqual(result.stdout, "")
         bad = self.run_command(BASH, "scripts/activate.sh", "nixos", path + "/extra")
         self.assertNotEqual(bad.returncode, 0)
         self.assertEqual(bad.stdout, "")

@@ -19,7 +19,8 @@ case "$1" in
     ' _ "$system" || activation_failed
     ;;
   nixos)
-    sudo -H nixos-rebuild switch --store-path "$system" || activation_failed
+    echo "Deploy NixOS from the Mac with 'just deploy HOST' to verify access before saving." >&2
+    exit 1
     ;;
   *) exit 1 ;;
 esac

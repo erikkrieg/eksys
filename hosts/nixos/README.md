@@ -10,7 +10,11 @@ and login keys belong in the target's configuration.
 [installer](../../iso/README.md) uses the console. Automated installation
 from a provisioning USB remains a proposal.
 
-![New PCs need a console installation from USB. After NixOS boots, verify SSH and sudo before enrolling. Existing NixOS hosts skip the installation steps.](../../docs/diagrams/nixos-provisioning.svg)
+![New PCs need a console installation from USB. After NixOS boots, verify Tailscale SSH and sudo before enrolling. Existing NixOS hosts skip the installation steps.](../../docs/diagrams/nixos-provisioning.svg)
+
+Join the installed host to the tailnet under supervision. Verify Tailscale
+SSH for the Mac's operator login, password sudo and a bootable recovery
+generation. Then [deploy from the Mac](../../README.md#provision-or-update-a-server).
 
 | Task | Use |
 | --- | --- |

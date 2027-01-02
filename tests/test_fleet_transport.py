@@ -4,13 +4,14 @@ from contextlib import ExitStack, redirect_stderr
 import io
 import os
 from pathlib import Path
+import pwd
 import shlex
 import subprocess
 import sys
 import tarfile
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from scripts import fleet_transport as transport
 
@@ -23,6 +24,7 @@ SYSTEM = "/nix/store/" + "b" * 32 + "-nixos-system-alpha-26.11"
 SEED = b"\x00private seed\xff\r\n"
 FILES = {
     "scripts/nix.sh", "scripts/activate.sh", "scripts/fleet.py", "scripts/fleet_keys.py",
+    "scripts/fleet_peer.py", "scripts/fleet_plan.py", "scripts/fleet_trial.py",
     "scripts/fleet_seed.py", "scripts/fleet_deploy.py", "scripts/fleet_transport.py", "flake.lock",
 }
 
@@ -47,17 +49,25 @@ class TransportTests(unittest.TestCase):
         self.marker = self.temp / "NIXOS"
         self.marker.touch()
         self.hostname = HOST
+        self.login = pwd.getpwuid(os.getuid()).pw_name
+        self.uid = "1000"
         stack.enter_context(patch.object(transport, "ROOT", self.repo))
         stack.enter_context(patch.object(sys, "platform", "darwin"))
+        self.peer = Mock(address="100.64.0.1", known_hosts=self.temp / "known_hosts")
+        self.resolve = stack.enter_context(patch.object(transport.fleet_keys.fleet_peer, "resolve",
+                                                        return_value=self.peer))
         self.ssh = stack.enter_context(patch.object(subprocess, "run", side_effect=self.shell))
 
     def shell(self, argv, **opts):
         # Execute the remote Bash fragment only. Replace its identity probes
         # and relocate every directory, including cleanup, inside this test.
         self.assertEqual(argv[:3], ["/usr/bin/ssh", "-F", "/dev/null"])
-        self.assertEqual(argv[-3:-1], ["--", HOST])
+        self.assertEqual(argv[-3:-1], ["--", self.peer.address])
         self.assertTrue(opts["check"])
-        command = shlex.split(argv[-1])
+        guard, nonroot, command = argv[-1].split(" && ", 2)
+        guard = guard.replace("$(id -un)", self.login)
+        nonroot = nonroot.replace("$(id -u)", self.uid)
+        command = shlex.split(command)
         self.assertEqual(command[:2], ["bash", "-ceu"])
         self.assertEqual(command[3:5], ["deploy", HOST])
         self.assertRegex(command[5], r"^/tmp/eksys-deploy-[0-9a-f]{32}$")
@@ -66,7 +76,8 @@ class TransportTests(unittest.TestCase):
         command[2] = command[2].replace("/etc/NIXOS", "NIXOS").replace("$(hostname -s)", self.hostname)
         if DARWIN:
             command[2] = command[2].replace("stat -c %a --", "stat -f %Lp")
-        return RUN_SHELL(command, cwd=self.temp, input=opts["input"] or b"",
+        shell = " && ".join([guard, nonroot, shlex.join(command)])
+        return RUN_SHELL(["bash", "-ceu", shell], cwd=self.temp, input=opts["input"] or b"",
                          capture_output=True, check=True)
 
     def test_public_allowlist_and_separate_seed_and_terminal_streams(self):
@@ -89,6 +100,10 @@ class TransportTests(unittest.TestCase):
             argv = call.args[0]
             self.assertIn("StrictHostKeyChecking=yes", argv)
             self.assertIn("ClearAllForwardings=yes", argv)
+            self.assertIn("ServerAliveInterval=5", argv)
+            self.assertIn("ServerAliveCountMax=2", argv)
+            self.assertIn("ConnectTimeout=10", argv)
+            self.assertFalse(Path(argv[argv.index("-E") + 1]).exists())
             self.assertIn("-a", argv)
             self.assertNotIn("private seed", str(argv))
             self.assertNotIn("GH_TOKEN", call.kwargs["env"])
@@ -104,6 +119,72 @@ class TransportTests(unittest.TestCase):
         self.assertNotIn("-n", apply.args[0])
         for key in ("stdin", "stdout", "input", "timeout"):
             self.assertIsNone(apply.kwargs.get(key))
+
+    def test_trial_verbs_timeouts_and_private_challenge(self):
+        challenge = b"c0" * 32
+        with transport.helper(HOST) as remote, patch.object(os, "isatty", return_value=True):
+            remote("prepare", "main")
+            remote("proof", COMMIT, data=challenge)
+            self.assertIsNone(remote("confirm", COMMIT, tty=True))
+            remote("cancel", COMMIT)
+            remote("reconcile", COMMIT)
+            remote("finish", COMMIT)
+        _, _, prepare, proof, confirm, cancel, reconcile, finish, _ = self.ssh.call_args_list
+        for call in (prepare, reconcile, finish, confirm):
+            self.assertIsNone(call.kwargs["timeout"])
+        self.assertIn("-t", confirm.args[0])
+        self.assertIsNone(confirm.kwargs["stdin"])
+        self.assertIn("-T", proof.args[0])
+        self.assertNotIn("-n", proof.args[0])
+        self.assertEqual(proof.kwargs["input"], challenge)
+        self.assertGreater(cancel.kwargs["timeout"], 0)
+        for call in self.ssh.call_args_list:
+            self.assertNotIn(challenge.decode(), str(call.args))
+            self.assertNotIn(challenge.decode(), str(call.kwargs["env"]))
+        self.assertEqual(self.ssh.call_count, self.resolve.call_count)
+        self.assertTrue(all(c.args == (HOST,) and not c.kwargs for c in self.resolve.call_args_list))
+
+    def test_reconnect_refreshes_peer_and_uses_new_disposable_copy(self):
+        def lose_status(argv, **kw):
+            if "deploy-remote status" in argv[-1]:
+                raise subprocess.CalledProcessError(255, argv)
+            return self.shell(argv, **kw)
+
+        self.ssh.side_effect = lose_status
+        with self.assertRaises(transport.Disconnected), transport.helper(HOST) as remote:
+            old = self.directory
+            remote("status")
+        self.peer.address = "100.64.0.2"
+        self.ssh.side_effect = self.shell
+        with transport.helper(HOST) as remote:
+            self.assertNotEqual(self.directory, old)
+            self.assertEqual(remote("status"), b"deploy-remote\nstatus\nalpha\n")
+        self.assertEqual(len([c for c in self.ssh.call_args_list if c.kwargs["input"]]), 2)
+        self.assertEqual(self.ssh.call_count, self.resolve.call_count)
+
+    def test_ssh_host_trust_failure_and_timeout_have_different_outcomes(self):
+        def changed(argv, **kw):
+            Path(argv[argv.index("-E") + 1]).write_text("Host key verification failed.")
+            raise subprocess.CalledProcessError(255, argv)
+
+        self.ssh.side_effect = changed
+        with self.assertRaisesRegex(ValueError, "host key verification"), transport.helper(HOST):
+            self.fail()
+        self.ssh.side_effect = subprocess.TimeoutExpired("ssh", 10)
+        with self.assertRaises(transport.Disconnected), transport.helper(HOST):
+            self.fail()
+        self.assertEqual(self.ssh.call_count, 2)
+
+    def test_wrong_user_or_root_stops_before_upload(self):
+        self.login = "different-user"
+        with self.assertRaises(subprocess.CalledProcessError), transport.helper(HOST):
+            self.fail()
+        self.login = pwd.getpwuid(os.getuid()).pw_name
+        self.uid = "0"
+        with self.assertRaises(subprocess.CalledProcessError), transport.helper(HOST):
+            self.fail()
+        self.assertEqual(self.ssh.call_count, 2)
+        self.assertFalse(self.directory.exists())
 
     def test_only_admin_mac_named_servers_and_regular_public_files(self):
         for host in ("eksys", "-oProxyCommand=bad", "a;b", "a.b", "a\n", "user@a"):
@@ -139,6 +220,10 @@ class TransportTests(unittest.TestCase):
                 ("post", {}), ("apply", {}), ("apply", {"tty": True}),
                 ("apply", {"tty": True, "data": SEED}), ("status", {"tty": True}),
                 ("seed", {}), ("seed", {"data": "text"}), ("status", {"data": SEED}),
+                ("confirm", {}), ("confirm", {"tty": True}), ("prepare", {"tty": True}),
+                ("proof", {}), ("proof", {"data": COMMIT}), ("proof", {"data": b"A" * 64}),
+                ("proof", {"data": b"a" * 63}), ("proof", {"data": b"a" * 64 + b"\n"}),
+                ("proof", {"data": b"a" * 64, "tty": True}),
             ):
                 with self.assertRaises(ValueError):
                     remote(action, **options)
