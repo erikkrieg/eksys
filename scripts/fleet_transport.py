@@ -44,11 +44,8 @@ PRIVATE = """
 
 
 def verify(host):
-    """Approve a first binding only at the start of an attended Mac deployment."""
-    peer = fleet_keys.fleet_peer.resolve(host, approve=True)
-    print(f"Verified Tailscale binding for {host} ({peer.device_id}), SSH Ed25519 {peer.fingerprint}.",
-          file=sys.stderr, flush=True)
-    return peer
+    """Only an attended Mac deployment may save a new Tailscale identity."""
+    return fleet_keys.fleet_peer.resolve(host, initialize=True)
 
 
 def bundle():

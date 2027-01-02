@@ -130,35 +130,23 @@ def discover(host, path):
 
 
 def first_binding(host, path):
-    fleet.require(sys.stdin.isatty(), "Approve the first Tailscale binding in an attended Mac terminal.")
+    fleet.require(sys.stdin.isatty(), "Run the first deployment in an attended Mac terminal.")
+    # Trust the active tailnet's mapping on first use. Recheck it before saving.
+    pin = discover(host, path).pin(host)
     peer = discover(host, path)
-    print(f"""First Tailscale connection to {host}. Independently verify both values before approval.
-  Device ID     {peer.device_id}
-  SSH Ed25519   {peer.fingerprint}
-
-At the server console check the device ID and whether Tailscale uses the system key.
-  tailscale status --json | jq -r .Self.ID
-  ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
-
-If the keys differ, pause. Verify the separate Tailscale SSH key from another trusted peer.
-  tailscale status --json | jq -r '.Peer[] | select(.ID=="{peer.device_id}") | .sshHostKeys[] | select(startswith("ssh-ed25519 "))' | ssh-keygen -E sha256 -lf -""",
-          file=sys.stderr, flush=True)
-    answer = input("Enter the verified device ID and SHA256 fingerprint, separated by a space: ")
-    fleet.require(answer == f"{peer.device_id} {peer.fingerprint}", "Tailscale approval cancelled.")
-    pin = peer.pin(host)
-    peer = discover(host, path)
-    fleet.require(peer.pin(host) == pin, "Tailscale identity changed during approval.")
-    # Publish a complete, private file without overwriting any concurrent approval.
+    fleet.require(peer.pin(host) == pin, f"Tailscale identity changed during discovery for {host}.")
+    # Publish a complete, private file without overwriting a concurrent deployment's pin.
     with tempfile.NamedTemporaryFile(dir=path.parent) as out:
         out.write(pin)
         out.flush()
         os.fsync(out.fileno())
         os.link(out.name, path)
     fleet.sync_dir(path.parent)
+    print(f"Saved the Tailscale identity for {host} on this Mac.", file=sys.stderr, flush=True)
     return peer
 
 
-def resolve(host, *, approve=False):
+def resolve(host, *, initialize=False):
     """Always refresh discovery. Only the first attended deployment can create a binding."""
     fleet.require(sys.platform == "darwin" and fleet.HOST.fullmatch(host) and host != "eksys",
                   "Use a short NixOS server hostname on the admin Mac.")
@@ -168,13 +156,13 @@ def resolve(host, *, approve=False):
     try:
         pin = fleet.read_private(path)
     except FileNotFoundError:
-        fleet.require(path not in _bindings, "The approved Tailscale binding disappeared.")
-        fleet.require(approve, f"No approved Tailscale binding. Run 'just deploy {host}' on the Mac first.")
+        fleet.require(path not in _bindings, "The saved Tailscale binding disappeared.")
+        fleet.require(initialize, f"No saved Tailscale binding. Run 'just deploy {host}' on the Mac first.")
         peer = first_binding(host, path)
         pin = peer.pin(host)
     else:
         peer = discover(host, path)
-        fleet.require(pin == peer.pin(host), f"Tailscale device ID or SSH host key mismatch for {host}. "
-                      "Review the Mac binding and the intended device independently.")
-    fleet.require(_bindings.setdefault(path, pin) == pin, "The approved Tailscale binding changed.")
+        fleet.require(pin == peer.pin(host), f"Tailscale identity mismatch for {host}. "
+                      "The device or its SSH key changed. Check the machine at its console before retrying.")
+    fleet.require(_bindings.setdefault(path, pin) == pin, "The saved Tailscale binding changed.")
     return peer

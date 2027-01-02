@@ -20,7 +20,6 @@ else:
 
 HOST = keys.HOST
 ID = "nFixtureID"
-APPROVAL = ID + " " + keys.FINGERPRINT
 V6 = "fd7a:115c:a1e0::123"
 
 
@@ -45,7 +44,7 @@ class PeerTests(unittest.TestCase):
         stack.enter_context(patch.object(sys, "platform", "darwin"))
         stack.enter_context(patch.object(peer, "APP", self.app))
         self.tty = stack.enter_context(patch.object(sys.stdin, "isatty", return_value=True))
-        self.input = stack.enter_context(patch("builtins.input", return_value=APPROVAL))
+        self.input = stack.enter_context(patch("builtins.input", side_effect=AssertionError("Unexpected prompt")))
         self.output = stack.enter_context(redirect_stderr(io.StringIO()))
         self.cli = stack.enter_context(patch.object(subprocess, "run", side_effect=self.status))
 
@@ -62,8 +61,9 @@ class PeerTests(unittest.TestCase):
         target = fleet_transport.verify(HOST)
         self.assertEqual(target, peer.Peer(keys.ADDRESS, self.path, ID, keys.PUBLIC, keys.FINGERPRINT))
         self.assertEqual(self.cli.call_args.args[0][0], str(self.app))
-        self.assertIn("tailscale status --json | jq -r .Self.ID", self.output.getvalue())
-        self.assertIn("ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub", self.output.getvalue())
+        self.assertIn(f"Saved the Tailscale identity for {HOST}", self.output.getvalue())
+        self.assertNotIn(ID, self.output.getvalue())
+        self.assertNotIn(keys.FINGERPRINT, self.output.getvalue())
         self.assertNotIn(keys.PUBLIC, self.output.getvalue())
         self.assertEqual(self.path.parent.stat().st_mode & 0o777, 0o700)
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
@@ -74,9 +74,10 @@ class PeerTests(unittest.TestCase):
         self.assertEqual(fleet_transport.verify(HOST).address, V6)
         self.assertEqual(fleet_keys.ssh_command(HOST, "true")[-2], V6)
         self.assertEqual(self.path.stat().st_mtime_ns, original)
-        self.input.assert_called_once()
+        self.input.assert_not_called()
+        self.assertEqual(self.output.getvalue().count("Saved"), 1)
 
-    def test_missing_binding_or_cancelled_prompt_never_trusts_a_peer(self):
+    def test_only_an_attended_deployment_can_create_a_binding(self):
         with self.assertRaisesRegex(ValueError, "just deploy alpha"):
             fleet_keys.ssh_command(HOST, "true")
         self.tty.return_value = False
@@ -84,31 +85,29 @@ class PeerTests(unittest.TestCase):
             fleet_transport.verify(HOST)
         self.cli.assert_not_called()
         self.input.assert_not_called()
-        self.tty.return_value = True
-        for answer in ("yes", ID, keys.FINGERPRINT, APPROVAL[:-1], "other " + keys.FINGERPRINT):
-            self.input.return_value = answer
-            with self.assertRaisesRegex(ValueError, "cancelled"):
-                fleet_transport.verify(HOST)
         self.assertFalse(self.path.exists())
 
-    def test_identity_change_while_approving_or_on_reconnect_never_repins(self):
-        def approve(prompt):
-            self.node["ID"] = "other"
-            return APPROVAL
+    def test_identity_change_during_discovery_never_creates_a_binding(self):
+        for mutation in ({"ID": "other"}, {"sshHostKeys": [keys.OTHER]}):
+            with self.subTest(mutation=mutation), patch.dict(self.node):
+                def change_identity(*args, **kwargs):
+                    result = self.status(*args, **kwargs)
+                    self.node.update(mutation)
+                    return result
 
-        self.input.side_effect = approve
-        with self.assertRaisesRegex(ValueError, "during approval"):
-            fleet_transport.verify(HOST)
-        self.assertFalse(self.path.exists())
-        self.input.side_effect = None
-        self.node["ID"] = ID
+                self.cli.side_effect = change_identity
+                with self.assertRaisesRegex(ValueError, "during discovery"):
+                    fleet_transport.verify(HOST)
+                self.assertFalse(self.path.exists())
+
+    def test_identity_change_on_reconnect_never_repins(self):
         target = fleet_transport.verify(HOST)
         for mutation in ({"ID": "other"}, {"ID": ID, "sshHostKeys": [keys.OTHER]}):
             self.node.update(mutation)
             for verify in (fleet_transport.verify, peer.resolve):
                 with self.assertRaisesRegex(ValueError, "mismatch"):
                     verify(HOST)
-        self.assertEqual(self.input.call_count, 2)
+        self.input.assert_not_called()
         self.assertEqual(self.path.read_bytes(), target.pin(HOST))
 
     def test_replacing_both_pin_and_identity_cannot_redirect_a_running_session(self):
@@ -120,20 +119,22 @@ class PeerTests(unittest.TestCase):
         self.path.unlink()
         with self.assertRaisesRegex(ValueError, "disappeared"):
             fleet_transport.verify(HOST)
-        self.input.assert_called_once()
+        self.input.assert_not_called()
 
-    def test_concurrent_approval_never_overwrites_an_existing_binding(self):
-        def race(prompt):
-            self.path.write_bytes(b"concurrent")
-            return APPROVAL
+    def test_concurrent_deployment_never_overwrites_an_existing_binding(self):
+        def race(*args, **kwargs):
+            result = self.status(*args, **kwargs)
+            if self.cli.call_count == 2:
+                self.path.write_bytes(b"concurrent")
+            return result
 
-        self.input.side_effect = race
+        self.cli.side_effect = race
         with self.assertRaises(FileExistsError):
             fleet_transport.verify(HOST)
         self.assertEqual(self.path.read_bytes(), b"concurrent")
         self.assertEqual(list(self.path.parent.iterdir()), [self.path])
 
-    def test_reject_invalid_peer_metadata_and_conflicts_before_approval(self):
+    def test_reject_invalid_peer_metadata_and_conflicts_before_saving(self):
         for field, invalid in {
             "ID": [None, "", 42, "nMac", "unsafe\n", "x;exit"],
             "DNSName": ["alpha.other.net.", None, "alpha", "mac.example.ts.net."],
@@ -168,7 +169,7 @@ class PeerTests(unittest.TestCase):
         self.path.symlink_to(self.root / "missing")
         with self.assertRaises(ValueError):
             fleet_transport.verify(HOST)
-        self.input.assert_called_once()
+        self.input.assert_not_called()
 
     def test_unsafe_state_directory_and_non_mac_are_rejected(self):
         with patch.object(sys, "platform", "linux"), self.assertRaises(ValueError):

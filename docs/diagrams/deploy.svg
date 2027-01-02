@@ -105,7 +105,7 @@
     <path class="strong" d="M-9 0L-3 6L9 -7"/>
   </g>
   <text class="heading" x="135" y="130">Approve on the Mac</text>
-  <text class="caption" x="135" y="154">Verify the Tailscale device.</text>
+  <text class="caption" x="135" y="154">Mac checks the device.</text>
   <text class="caption" x="135" y="174">Review the exact build.</text>
   <text class="heading" x="400" y="130">Test on the server</text>
   <text class="caption" x="400" y="154">Arm recovery first.</text>

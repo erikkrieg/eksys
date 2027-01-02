@@ -91,7 +91,7 @@ starts a five-minute countdown once the new system passes its checks.
 
 | Step | What to expect |
 | --- | --- |
-| Verify the device once | Match the device ID and advertised SSH fingerprint independently using the commands in the prompt. The [Mac binding](scripts/fleet_peer.py) stays private. A mismatch stops the command. |
+| Find the server | The Mac trusts the active tailnet on first use. It [saves the device ID and SSH host key](scripts/fleet_peer.py) for the unique matching name and checks both on every connection. No ID entry is needed. |
 | Resolve and build | The first run compares the filtered source, derivation and system on both machines. Later runs fetch on the server. A matching system skips activation and key registration. |
 | Approve a change | Review the commit, current and proposed outputs and changed units. Type `yes` to start a **temporary** trial. Enter the server's sudo password if asked. |
 | Reconnect | The Mac opens fresh, strictly verified Tailscale SSH sessions. Enter the sudo password again to confirm the tested system for boot. The [server worker](scripts/fleet_trial.py) checks services and both system paths before reporting success. |
@@ -106,6 +106,7 @@ configured separately. No remote checkout or personal GitHub credential is requi
 
 | Situation | Next step |
 | --- | --- |
+| Tailscale identity mismatch | Stop and check the machine at its console. A replacement machine or a new SSH key needs review. The Mac keeps the saved identity intact. |
 | Disconnected, sleeping Mac or lost response | Rerun `just deploy NAME` on the same Mac. It checks the recorded attempt before looking up a newer commit. The original deadline still applies. |
 | No confirmation | The server attempts to restore the previous running system locally. If boot selection changed during a failed save it attempts to repair that too. Wait for a verified result before retrying. |
 | Unfinished registration | Rerun the command. It checks the confirmed trial, fingerprint and existing read-only key before resuming. |
