@@ -158,14 +158,15 @@ def download(revision, name):
 
 
 @contextmanager
-def service_socket():
-    info = FETCH_SOCKET.lstat()
+def service_socket(path=None):
+    path = FETCH_SOCKET if path is None else path
+    info = path.lstat()
     require(stat.S_ISSOCK(info.st_mode) and info.st_uid == os.getuid()
             and stat.S_IMODE(info.st_mode) == 0o600,
             "The fleet socket must be private to the operator. Check the login and socket unit.")
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.settimeout(130)
-        connection.connect(str(FETCH_SOCKET))
+        connection.connect(str(path))
         yield connection
 
 

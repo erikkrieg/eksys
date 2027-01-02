@@ -41,7 +41,7 @@ class TransportTests(unittest.TestCase):
         (self.repo / "scripts/nix.sh").write_text("""
             case "$2" in
                 seed) cat ;;
-                apply) exit 0 ;;
+                pair) exit 0 ;;
                 *) printf '%s\\n' "$@" ;;
             esac
         """)
@@ -98,7 +98,7 @@ class TransportTests(unittest.TestCase):
                 self.assertEqual(self.directory.stat().st_mode & 0o777, 0o700)
                 self.assertEqual(remote("status"), b"deploy-remote\nstatus\nalpha\n")
                 self.assertEqual(remote("seed", data=SEED), SEED)
-                self.assertIsNone(remote("apply", "seed-" + COMMIT, COMMIT, tty=True))
+                self.assertIsNone(remote("pair", COMMIT, COMMIT, COMMIT, tty=True))
                 self.assertEqual(remote("finish", COMMIT),
                                  f"deploy-remote\nfinish\nalpha\n{COMMIT}\n".encode())
         self.assertFalse(self.directory.exists())
@@ -136,19 +136,23 @@ class TransportTests(unittest.TestCase):
         challenge = b"c0" * 32
         with transport.helper(HOST) as remote, patch.object(os, "isatty", return_value=True):
             remote("prepare", "main")
-            remote("proof", COMMIT, data=challenge)
-            self.assertIsNone(remote("confirm", COMMIT, tty=True))
+            remote("stage", COMMIT, data=b"signed-pair")
+            self.assertIsNone(remote("pair", COMMIT, tty=True))
+            remote("apply", COMMIT, data=b"signed-update")
+            remote("confirm", COMMIT, data=challenge)
             remote("cancel", COMMIT)
             remote("reconcile", COMMIT)
             remote("finish", COMMIT)
-        _, _, prepare, proof, confirm, cancel, reconcile, finish, _ = self.ssh.call_args_list
-        for call in (prepare, reconcile, finish, confirm):
+        _, _, prepare, stage, pair, apply, confirm, cancel, reconcile, finish, _ = self.ssh.call_args_list
+        for call in (prepare, reconcile, finish, pair):
             self.assertIsNone(call.kwargs["timeout"])
-        self.assertIn("-t", confirm.args[0])
-        self.assertIsNone(confirm.kwargs["stdin"])
-        self.assertIn("-T", proof.args[0])
-        self.assertNotIn("-n", proof.args[0])
-        self.assertEqual(proof.kwargs["input"], challenge)
+        self.assertIn("-t", pair.args[0])
+        self.assertIsNone(pair.kwargs["stdin"])
+        for call, data in ((stage, b"signed-pair"), (apply, b"signed-update"), (confirm, challenge)):
+            self.assertIn("-T", call.args[0])
+            self.assertNotIn("-n", call.args[0])
+            self.assertEqual(call.kwargs["input"], data)
+            self.assertGreater(call.kwargs["timeout"], 0)
         self.assertGreater(cancel.kwargs["timeout"], 0)
         for call in self.ssh.call_args_list:
             self.assertNotIn(challenge.decode(), str(call.args))
@@ -233,9 +237,9 @@ class TransportTests(unittest.TestCase):
                 ("apply", {"tty": True, "data": SEED}), ("status", {"tty": True}),
                 ("seed", {}), ("seed", {"data": "text"}), ("status", {"data": SEED}),
                 ("confirm", {}), ("confirm", {"tty": True}), ("prepare", {"tty": True}),
-                ("proof", {}), ("proof", {"data": COMMIT}), ("proof", {"data": b"A" * 64}),
-                ("proof", {"data": b"a" * 63}), ("proof", {"data": b"a" * 64 + b"\n"}),
-                ("proof", {"data": b"a" * 64, "tty": True}),
+                ("pair", {}), ("stage", {"data": COMMIT}), ("confirm", {"data": b"A" * 4097}),
+                ("stage", {"data": b""}), ("pair", {"data": b"a" * 64, "tty": True}),
+                ("confirm", {"data": b"a" * 64, "tty": True}),
             ):
                 with self.assertRaises(ValueError):
                     remote(action, **options)

@@ -1,6 +1,7 @@
 """Failure and retry tests for the attended command. No real subprocesses."""
 
 from contextlib import contextmanager, redirect_stdout
+import base64
 import hashlib
 import io
 import json
@@ -77,7 +78,12 @@ class DeployTests(unittest.TestCase):
         self.prompt = self.mock(command, "confirm")
         self.mock(fleet, "prepare", side_effect=self.prepare)
         self.build = self.mock(subprocess, "check_output", side_effect=lambda argv, **kw: argv[-1])
-        self.sudo = self.mock(plan, "privileged", side_effect=self.activate)
+        self.touch = self.mock(command, "review", side_effect=self.approve)
+        self.public = b"x" * 91
+        self.mock(plan, "signing_policy", side_effect=lambda old, new: dict(
+            pair=old == BASE, signer=plan.digest(self.public) if self.installed else None))
+        self.mock(plan, "store_worker", return_value="/nix/store/" + "c" * 32 + "-fleet_trial.py")
+        self.handoff = self.mock(plan, "deliver", side_effect=self.activate)
         self.unexpected = self.mock(subprocess, "run", side_effect=AssertionError("unexpected command"))
 
     @contextmanager
@@ -86,8 +92,8 @@ class DeployTests(unittest.TestCase):
 
         def remote(action, *args, data=None, tty=False):
             self.actions.append(action)
-            self.assertEqual(tty, action in ("apply", "confirm"))
-            self.assertEqual(data is not None, action in ("proof", "seed"))
+            self.assertEqual(tty, action == "pair")
+            self.assertEqual(data is not None, action in ("apply", "confirm", "stage", "seed"))
             with patch.object(sys, "platform", "linux"), redirect_stdout(io.StringIO()) as output, \
                     patch.dict(os.environ, XDG_STATE_HOME=str(self.root)):
                 command.remote_action(action, host, list(args), io.BytesIO(data or b""))
@@ -104,8 +110,8 @@ class DeployTests(unittest.TestCase):
     def github(self, path, *args):
         if path == "git/ref/heads/main":
             return self.revision.encode()
-        self.assertEqual(path, "tarball/" + FIRST)
-        return fixture.server_bundle()
+        self.assertIn(path, ("tarball/" + FIRST, "tarball/" + NEXT))
+        return fixture.server_bundle(fixture.SERVER + ("\n# updated" if path.endswith(NEXT) else ""))
 
     def key_request(self, argv, env, failure, body=None):
         self.assertEqual(sys.platform, "darwin")
@@ -134,21 +140,36 @@ class DeployTests(unittest.TestCase):
         system = "/nix/store/" + digest[:32] + "-server"
         return ["fake-nix", "--no-link", system], {"derivation": system + ".drv", "source": digest, "system": system}
 
-    def activate(self, info, proof=None):
+    def approve(self, info, predecessor):
+        self.assertEqual(sys.platform, "darwin")
+        return dict(message=plan.message(info, predecessor, 1234567890),
+                    public=base64.b64encode(self.public).decode(), signature="mock")
+
+    def activate(self, info, data):
+        packet = json.loads(data)
+        proof = packet["proof"]
+        approval = plan.digest(plan.encode(packet["message"]))
+        self.assertEqual(sys.platform, "linux")
+        self.assertEqual(packet["signature"], "mock")
+        self.assertEqual(packet["message"]["attempt"], info["attempt"])
+        self.assertEqual(packet["message"]["revision"], info["revision"])
         if proof is None:
             self.assertEqual(info["phase"], "prepared")
             self.assertEqual(self.paths, (info["old"], info["old"]))
             self.assertTrue(self.pending.exists())
             self.assertTrue(self.mac_state.exists())
             self.assertFalse(self.mac_state.stat().st_mode & 0o077)
-            self.receipt = dict(info, phase="waiting", new=info["system"], fingerprint=keys.FINGERPRINT)
+            self.receipt = dict(info, phase="waiting", new=info["system"], approval=approval,
+                                fingerprint=keys.FINGERPRINT)
             self.paths = (info["system"], info["old"])
             self.installed = True
         else:
             self.assertEqual(info["phase"], "waiting")
+            self.assertEqual(approval, self.receipt["approval"])
+            proof = proof.encode()
             self.assertEqual(hashlib.sha256(proof).hexdigest(), self.receipt["attempt"])
             self.assertEqual(self.paths, (info["system"], info["old"]))
-            self.assertFalse(list(self.staging.glob(".proof-*")))
+            self.assertFalse(list(self.staging.glob(".pair-*")))
             self.assertNotIn(proof, self.pending.read_bytes())
             self.assertFalse(self.registry and info["kind"] == "first")
             self.receipt["phase"] = "committed"
@@ -166,7 +187,7 @@ class DeployTests(unittest.TestCase):
         self.after_action = cut
 
     def check_counts(self, starts, confirms):
-        self.assertEqual(self.actions.count("apply"), starts)
+        self.assertEqual(self.actions.count("apply") + self.actions.count("pair"), starts)
         self.assertEqual(self.actions.count("confirm"), confirms)
 
     def test_no_op_neither_rewrites_successful_pin_nor_needs_mac_credentials(self):
@@ -176,13 +197,15 @@ class DeployTests(unittest.TestCase):
         self.mac()
         command.deploy("node")
         self.assertEqual(after, (self.pin.stat(), self.target.stat()))
-        self.assertEqual(self.prompt.call_count, 2)
+        self.assertEqual(self.prompt.call_count, 1)
+        self.assertEqual(self.prompt.call_args.args[1], "y")
+        self.assertEqual(self.touch.call_count, 1)
         self.build.assert_called_once()
         self.check_counts(1, 1)
         self.assertEqual(self.actions.count("seed"), 1)
 
     def test_interrupted_confirmation_resumes_at_the_same_revision_without_a_second_switch(self):
-        self.prompt.side_effect = [None, KeyboardInterrupt()]
+        self.prompt.side_effect = KeyboardInterrupt()
         with self.assertRaises(KeyboardInterrupt):
             self.mac()
         self.assertTrue(json.loads(self.pin.read_bytes())["enrolling"])
@@ -208,7 +231,9 @@ class DeployTests(unittest.TestCase):
             self.mac()
         self.keys.side_effect = self.key_request
         self.mac()
-        self.assertEqual(self.prompt.call_count, 2)
+        self.assertEqual(self.prompt.call_count, 1)
+        self.assertEqual(self.prompt.call_args.args[1], "y")
+        self.assertEqual(self.touch.call_count, 1)
         self.assertEqual(len(self.registry), 1)
         self.check_counts(1, 1)
 
@@ -233,7 +258,7 @@ class DeployTests(unittest.TestCase):
                 self.mac()
         self.assertFalse(self.pin.exists() or self.registry)
         self.build.assert_not_called()
-        self.sudo.assert_not_called()
+        self.handoff.assert_not_called()
 
     def test_failed_trial_after_both_links_move_never_implies_success(self):
         def fail(info, proof=None):
@@ -242,7 +267,7 @@ class DeployTests(unittest.TestCase):
             self.receipt["phase"] = "review"
             raise subprocess.CalledProcessError(4, "test")
 
-        self.sudo.side_effect = fail
+        self.handoff.side_effect = fail
         with self.assertRaises(subprocess.CalledProcessError):
             self.mac()
         with self.assertRaisesRegex(ValueError, "manual review"):
@@ -292,7 +317,7 @@ class DeployTests(unittest.TestCase):
     def test_declining_a_change_keeps_the_last_successful_selection(self):
         self.mac()
         saved = self.pin.read_bytes()
-        self.prompt.side_effect = ValueError("Cancelled.")
+        self.touch.side_effect = ValueError("Cancelled.")
         with self.assertRaisesRegex(ValueError, "Cancelled"):
             self.mac(NEXT)
         self.assertEqual(self.pin.read_bytes(), saved)
@@ -304,16 +329,145 @@ class DeployTests(unittest.TestCase):
         self.mac()
         old = self.pin.read_bytes()
         self.revision = NEXT
-        self.sudo.side_effect = subprocess.CalledProcessError(1, "failed")
+        self.handoff.side_effect = subprocess.CalledProcessError(1, "failed")
         with self.assertRaises(subprocess.CalledProcessError):
             self.mac()
         self.assertEqual(self.pin.read_bytes(), old)
-        self.sudo.side_effect = self.activate
+        self.handoff.side_effect = self.activate
         self.mac()
         self.mac(NEXT)
         self.check_counts(3, 2)
         pin = json.loads(self.pin.read_bytes())
         self.assertEqual((pin["current"]["revision"], pin["previous"]["revision"]), (NEXT, FIRST))
+
+    def test_enrolled_host_pairs_once_then_updates_without_an_interactive_server_session(self):
+        self.mac()
+        # Model the release immediately before Touch ID. Enrollment and a
+        # successful first receipt exist, but there is no signing key yet.
+        self.receipt.pop("approval")
+        paired = self.root / "mac/eksys/touch-id/node.json"
+        paired.unlink()
+        self.keys.reset_mock()
+        self.actions.clear()
+        self.prompt.reset_mock()
+        self.touch.reset_mock()
+        with patch.object(plan, "signing_policy", return_value=dict(pair=True, signer=None)):
+            self.mac(NEXT)
+        self.touch.assert_called_once()
+        self.assertEqual(self.touch.call_args.args[0]["kind"], "update")
+        self.assertEqual(self.actions.count("stage"), 1)
+        self.assertEqual(self.actions.count("pair"), 1)
+        self.assertNotIn("seed", self.actions)
+        self.assertEqual(json.loads(paired.read_bytes())["signer"], plan.digest(self.public))
+        self.actions.clear()
+        self.touch.reset_mock()
+        self.mac(NEXT)
+        self.touch.assert_not_called()
+        self.mac(FIRST)
+        self.touch.assert_called_once()
+        self.assertEqual(self.actions.count("apply"), 1)
+        self.assertEqual(self.actions.count("confirm"), 1)
+        self.assertTrue({"stage", "pair", "seed", "finish"}.isdisjoint(self.actions))
+        self.prompt.assert_not_called()
+        self.keys.assert_not_called()
+
+    def test_reject_repeated_pairing_or_signer_change_before_approval(self):
+        self.mac()
+        self.touch.reset_mock()
+        self.actions.clear()
+        for pair, signer in ((True, None), (True, plan.digest(self.public)), (False, NEXT)):
+            with patch.object(plan, "signing_policy", return_value=dict(pair=pair, signer=signer)):
+                with self.assertRaisesRegex(ValueError, "paired host"):
+                    self.mac(NEXT)
+            self.assertFalse(self.pending.exists() or self.mac_state.exists())
+        self.assertTrue({"apply", "pair", "stage", "confirm"}.isdisjoint(self.actions))
+        self.touch.assert_not_called()
+
+    def test_server_and_mac_must_agree_before_touch_id(self):
+        self.mac()
+        self.touch.reset_mock()
+        self.actions.clear()
+        self.revision = NEXT
+        with patch.object(fleet, "api", side_effect=lambda *args: FIRST.encode() if
+                          args[0] == "git/ref/heads/main" else fixture.server_bundle()):
+            with self.assertRaisesRegex(ValueError, "different revisions"):
+                self.mac()
+        self.touch.assert_not_called()
+        self.assertFalse(self.pending.exists() or self.mac_state.exists())
+        self.assertIn("cancel", self.actions)
+        self.check_counts(0, 0)
+
+    def test_signed_pairing_data_must_match_the_attended_call(self):
+        def tamper(action):
+            if action == "stage":
+                next(self.staging.glob(".pair-*")).write_bytes(b"{}")
+        self.after_action = tamper
+        with self.assertRaisesRegex(ValueError, "pairing changed"):
+            self.mac()
+        self.handoff.assert_not_called()
+        self.assertFalse(self.receipt or self.pin.exists() or self.registry)
+
+    def test_lost_connection_before_confirmation_retries_the_same_approval(self):
+        def disconnect(info, packet):
+            if info["phase"] == "waiting":
+                self.handoff.side_effect = self.activate
+                raise fleet_transport.Disconnected()
+            self.activate(info, packet)
+        self.handoff.side_effect = disconnect
+        self.mac()
+        self.touch.assert_called_once()
+        self.check_counts(1, 2)
+        self.assertEqual(self.handoff.call_args_list[-1].args, self.handoff.call_args_list[-2].args)
+        self.assertEqual(self.receipt["phase"], "committed")
+
+    def test_ambiguous_socket_timeout_cannot_discard_or_confirm_a_cancelled_trial(self):
+        self.mac()
+        self.handoff.side_effect = TimeoutError("reply lost")
+        with self.assertRaises(TimeoutError):
+            self.mac(NEXT)
+        queued = self.handoff.call_args.args
+        self.touch.side_effect = ValueError("Cancelled.")
+        with self.assertRaisesRegex(ValueError, "Cancelled"):
+            self.mac(NEXT)
+        self.assertTrue(json.loads(self.mac_state.read_bytes())["cancelling"])
+        self.assertTrue(self.pending.exists())
+        with patch.object(sys, "platform", "linux"):
+            self.activate(*queued)
+        with self.assertRaisesRegex(ValueError, "Withholding confirmation"):
+            self.mac(NEXT)
+        self.revert()
+        with self.assertRaisesRegex(ValueError, "restored"):
+            self.mac()
+        self.check_counts(2, 1)
+        self.assertFalse(self.pending.exists() or self.mac_state.exists())
+
+    def test_cancel_unacknowledged_request_only_after_expiry(self):
+        self.mac()
+        self.handoff.side_effect = TimeoutError()
+        with self.assertRaises(TimeoutError):
+            self.mac(NEXT)
+        self.touch.side_effect = ValueError("Cancelled.")
+        with self.assertRaisesRegex(ValueError, "Cancelled"):
+            self.mac(NEXT)
+        until = json.loads(self.pending.read_bytes())["submitting"]
+        with patch.object(command.time, "time", return_value=until - 1):
+            with self.assertRaisesRegex(ValueError, "unresolved"):
+                self.mac()
+        with patch.object(command.time, "time", return_value=until + 1):
+            self.mac()
+        self.assertFalse(self.pending.exists() or self.mac_state.exists())
+        self.check_counts(2, 1)
+
+    def test_interrupted_pairing_stays_at_the_locally_reviewed_revision(self):
+        self.interrupt("stage", KeyboardInterrupt())
+        with self.assertRaises(KeyboardInterrupt):
+            self.mac()
+        self.revision = NEXT
+        self.mac()
+        self.assertEqual(self.receipt["revision"], FIRST)
+        self.assertTrue(all(call.args[0]["revision"] == FIRST for call in self.touch.call_args_list))
+        self.assertEqual(self.actions.count("prepare"), 1)
+        self.check_counts(1, 1)
 
     def test_profile_drift_and_rollback_require_review(self):
         self.mac()
@@ -345,29 +499,30 @@ class DeployTests(unittest.TestCase):
             command.deploy("node")
         self.source.assert_not_called()
         self.keys.assert_not_called()
-        self.sudo.assert_not_called()
+        self.handoff.assert_not_called()
 
     def test_disconnect_during_handoff_reconnects_and_confirms_once(self):
-        self.interrupt("apply", fleet_transport.Disconnected())
+        self.interrupt("pair", fleet_transport.Disconnected())
         self.mac()
         self.assertEqual(self.connections, 2)
         self.check_counts(1, 1)
         self.assertEqual(self.actions.count("seed"), 1)
         self.assertEqual(len(self.registry), 1)
         self.assertFalse(self.pending.exists() or self.mac_state.exists())
-        self.assertIn("tailscaled.service", self.prompt.call_args_list[0].args[0])
+        self.assertIn("tailscaled.service", self.touch.call_args_list[0].args[0]["units"])
         self.assertIn("--out-link", self.build.call_args.args[0])
 
     def test_lost_initial_ack_does_not_resubmit_an_unaccepted_request(self):
-        self.sudo.side_effect = fleet_transport.Disconnected()
+        self.handoff.side_effect = fleet_transport.Disconnected()
         with self.assertRaisesRegex(ValueError, "No handoff receipt"):
             self.mac()
         self.check_counts(1, 0)
         self.assertIsNone(self.receipt)
         self.assertFalse(self.pin.exists() or self.registry)
-        self.sudo.side_effect = self.activate
+        self.handoff.side_effect = self.activate
         self.mac()
-        self.assertEqual(self.prompt.call_count, 3)  # two reviews and registration
+        self.assertEqual(self.touch.call_count, 2)
+        self.assertEqual(self.prompt.call_count, 1)  # two reviews and registration
         self.check_counts(2, 1)
         self.build.assert_called_once()
 
@@ -379,7 +534,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(len(self.registry), 1)
 
     def test_resume_after_sleep_does_not_reselect_main(self):
-        self.interrupt("apply", KeyboardInterrupt())
+        self.interrupt("pair", KeyboardInterrupt())
         with self.assertRaises(KeyboardInterrupt):
             self.mac()
         self.assertFalse(self.pin.exists() or self.target.exists() or self.registry)
@@ -389,10 +544,10 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(json.loads(self.pin.read_text())["current"]["revision"], FIRST)
         self.check_counts(1, 1)
         self.assertEqual(self.actions.count("prepare"), 1)
-        self.assertEqual(self.actions.count("proof"), 1)
+        self.assertEqual(self.touch.call_count, 1)
 
     def test_confirm_after_access_recovery_requires_the_original_mac(self):
-        self.interrupt("apply", KeyboardInterrupt())
+        self.interrupt("pair", KeyboardInterrupt())
         with self.assertRaises(KeyboardInterrupt):
             self.mac()
         original = self.mac_state.read_text()
@@ -408,26 +563,27 @@ class DeployTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "pending deployment"):
             self.mac()
         self.check_counts(1, 0)
-        self.assertNotIn("proof", self.actions)
+        self.assertNotIn("confirm", self.actions)
 
-    def test_challenge_mismatch_or_changed_receipt_never_reaches_sudo(self):
-        self.interrupt("apply", KeyboardInterrupt())
+    def test_challenge_mismatch_or_changed_receipt_never_reaches_the_verifier(self):
+        self.interrupt("pair", KeyboardInterrupt())
         with self.assertRaises(KeyboardInterrupt):
             self.mac()
         with plan.server_state("node") as server:
             args = [server.info["attempt"], plan.approval(server.info)]
             with self.assertRaisesRegex(ValueError, "different deployment"):
-                command.dispatch(server, "proof", args, io.BytesIO(FIRST.encode()))
+                auth = json.loads(self.mac_state.read_bytes())["authorization"]
+                command.dispatch(server, "confirm", args, io.BytesIO(plan.encode(dict(auth, proof=FIRST))))
             with self.assertRaisesRegex(ValueError, "approved plan"):
                 command.dispatch(server, "confirm", [FIRST, NEXT], None)
         self.receipt["revision"] = NEXT
         with self.assertRaisesRegex(ValueError, "differs from"):
             self.mac()
-        self.assertEqual(self.sudo.call_count, 1)
+        self.assertEqual(self.handoff.call_count, 1)
         self.assertFalse(self.pin.exists() or self.registry)
 
     def test_reverted_first_trial_keeps_key_unregistered_and_needs_new_approval(self):
-        self.interrupt("apply", KeyboardInterrupt())
+        self.interrupt("pair", KeyboardInterrupt())
         with self.assertRaises(KeyboardInterrupt):
             self.mac()
         self.revert()
@@ -440,13 +596,14 @@ class DeployTests(unittest.TestCase):
         self.mac()
         self.assertNotEqual(failed, self.receipt["attempt"])
         self.check_counts(2, 1)
-        self.assertEqual(self.prompt.call_count, 3)
+        self.assertEqual(self.touch.call_count, 2)
+        self.assertEqual(self.prompt.call_count, 1)
         self.assertEqual(len(self.registry), 1)
 
-    def test_password_failure_waits_for_rollback_and_preserves_the_last_good_pin(self):
+    def test_interruption_before_confirmation_waits_for_rollback_and_preserves_the_last_good_pin(self):
         self.mac()
         old = self.pin.read_bytes()
-        self.interrupt("proof", subprocess.CalledProcessError(1, "sudo"))
+        self.interrupt("apply", subprocess.CalledProcessError(1, "ssh"))
         with self.assertRaises(subprocess.CalledProcessError):
             self.mac(NEXT)
         self.assertEqual(self.pin.read_bytes(), old)
@@ -576,7 +733,7 @@ class DeployTests(unittest.TestCase):
         self.check_counts(1, 1)
 
     def test_explicit_revision_cannot_approve_a_different_interrupted_attempt(self):
-        for step in ("prepare", "apply", "confirm", "reconcile", "finish"):
+        for step in ("prepare", "pair", "confirm", "reconcile", "finish"):
             self.interrupt(step, KeyboardInterrupt())
             with self.subTest(step=step), self.assertRaises(KeyboardInterrupt):
                 self.mac(FIRST)
@@ -595,13 +752,13 @@ class DeployTests(unittest.TestCase):
             self.mac()
         self.assertEqual(self.actions.count("seed"), 1)
         self.assertEqual(self.source.call_count, 2)
-        self.sudo.assert_not_called()
+        self.handoff.assert_not_called()
 
     def test_decline_after_sudo_refusal_and_lost_cleanup_reply_stays_cancelled(self):
-        self.sudo.side_effect = subprocess.CalledProcessError(1, "sudo")
+        self.handoff.side_effect = subprocess.CalledProcessError(1, "sudo")
         with self.assertRaises(subprocess.CalledProcessError):
             self.mac()
-        self.prompt.side_effect = ValueError("Cancelled.")
+        self.touch.side_effect = ValueError("Cancelled.")
         self.interrupt("cancel", fleet_transport.Disconnected())
         with self.assertRaisesRegex(ValueError, "Cancelled"):
             self.mac()
@@ -617,7 +774,7 @@ class DeployTests(unittest.TestCase):
         def interrupt_twice(action):
             if action == "status" and self.connections == 1:
                 raise fleet_transport.Disconnected()
-            if action == "apply":
+            if action == "pair":
                 clock[0] += command.RECONNECT + 10
                 raise fleet_transport.Disconnected()
         self.after_action = interrupt_twice
@@ -627,7 +784,7 @@ class DeployTests(unittest.TestCase):
         self.check_counts(1, 1)
 
     def test_deadline_expiry_reports_unknown_without_new_handoff(self):
-        self.interrupt("apply", fleet_transport.Disconnected())
+        self.interrupt("pair", fleet_transport.Disconnected())
         with patch.object(command, "RECONNECT", 0), self.assertRaisesRegex(ValueError, "Outcome unknown"):
             self.mac()
         self.check_counts(1, 0)
@@ -646,48 +803,83 @@ class DeployTests(unittest.TestCase):
                 session.check(dict(server.info, revision=NEXT))
             with self.assertRaisesRegex(ValueError, "differs"):
                 session.check(dict(server.info, system=BASE))
-        self.sudo.assert_not_called()
+        self.handoff.assert_not_called()
 
 
 class PrivilegeTests(unittest.TestCase):
     def setUp(self):
-        self.info = dict(host="node", old=BASE, system=BASE + "-next", kind="first",
-                         revision=FIRST, identity=NEXT, worker=FIRST, attempt=NEXT)
-        self.worker = "/nix/store/" + "c" * 32 + "-fleet_trial.py"
+        self.info = dict(host="node", old=BASE, system=BASE + "-next", kind="update",
+                         phase="prepared", pair=True, signer=None)
+        self.payload = b"signed request"
         for change in (patch.object(plan.os, "isatty", return_value=True),
-                       patch.object(plan.os, "getuid", return_value=1234),
-                       patch.object(plan, "store_worker", return_value=self.worker)):
+                       patch.object(plan.os, "getuid", return_value=1234)):
             change.start()
             self.addCleanup(change.stop)
 
-    def test_noninteractive_probe_cannot_receive_proof_or_use_a_different_command(self):
-        proof = FIRST.encode()
-        with patch.object(subprocess, "run", return_value=Mock(returncode=1)) as sudo:
-            plan.privileged(self.info, proof)
-        probe, confirm = sudo.call_args_list
-        self.assertEqual(probe.kwargs["stdin"], subprocess.DEVNULL)
-        argv = probe.args[0].copy()
-        argv.remove("-n")
-        self.assertEqual(argv, confirm.args[0])
-        self.assertEqual(argv, ["/run/wrappers/bin/sudo", "-k", "-H", "--",
-                                self.info["system"] + "/sw/bin/python3", "-IB", self.worker,
-                                "confirm", "node", NEXT])
-        self.assertEqual(confirm.kwargs["input"], proof)
-        self.assertNotIn("NIX_CONFIG", confirm.kwargs["env"])
-        self.assertNotIn("-S", argv)
+    def test_only_initial_pairing_invokes_fresh_sudo_for_fixed_candidate_program(self):
+        with patch.object(subprocess, "run", return_value=Mock(stdout=b"ok\n")) as sudo, \
+                patch.object(plan, "signing_policy", return_value={"pair": True}):
+            plan.deliver(self.info, self.payload)
+        sudo.assert_called_once()
+        self.assertEqual(sudo.call_args.args[0], ["/run/wrappers/bin/sudo", "-k", "-H", "--",
+                                                  self.info["system"] + "/sw/bin/eksys-deploy-pair"])
+        self.assertEqual(sudo.call_args.kwargs["input"], self.payload)
+        self.assertEqual(set(sudo.call_args.kwargs["env"]), {"PATH", "TERM"})
+        self.assertTrue(sudo.call_args.kwargs["check"])
 
-    def test_passwordless_or_unexpected_probe_cannot_send_the_challenge(self):
-        for code in (0, 65, -1, 127):
-            with patch.object(subprocess, "run", return_value=Mock(returncode=code)) as sudo:
-                with self.assertRaisesRegex(ValueError, "password-required"):
-                    plan.privileged(self.info, FIRST.encode())
-                sudo.assert_called_once()
-                self.assertNotIn("input", sudo.call_args.kwargs)
-
-    def test_wrong_host_or_nonterminal_never_launches_sudo(self):
+    def test_wrong_host_existing_service_or_nonterminal_never_launches_sudo(self):
         with patch.object(subprocess, "run") as sudo:
-            with self.assertRaisesRegex(ValueError, "NixOS output"):
-                plan.privileged(dict(self.info, host="other"))
+            for field in ("old", "system"):
+                with self.assertRaisesRegex(ValueError, "NixOS output"):
+                    plan.deliver(dict(self.info, **{field: BASE.replace("node", "other")}), self.payload)
             with patch.object(os, "isatty", return_value=False), self.assertRaisesRegex(ValueError, "terminal"):
-                plan.privileged(self.info)
+                plan.deliver(self.info, self.payload)
+            with patch.object(plan, "signing_policy", return_value={"pair": False}), \
+                    self.assertRaisesRegex(ValueError, "Refusing to pair"):
+                plan.deliver(self.info, self.payload)
             sudo.assert_not_called()
+
+    def test_update_and_both_confirmations_use_only_the_installed_service(self):
+        for pair, phase in ((False, "prepared"), (True, "waiting"), (False, "waiting")):
+            with self.subTest(pair=pair, phase=phase), patch.object(fleet, "service_socket") as socket, \
+                    patch.object(subprocess, "run", side_effect=AssertionError("Unexpected sudo")):
+                connection = socket.return_value.__enter__.return_value
+                connection.makefile.return_value = io.BytesIO(b"ok\n")
+                plan.deliver(dict(self.info, phase=phase, pair=pair), self.payload)
+                socket.assert_called_once_with(fleet_trial.DEPLOY_SOCKET)
+                connection.sendall.assert_called_once_with(self.payload)
+                connection.shutdown.assert_called_once_with(plan.socket.SHUT_WR)
+
+    def test_no_sudo_fallback_for_service_error_and_incomplete_or_extra_reply(self):
+        with patch.object(subprocess, "run", side_effect=AssertionError("Unexpected sudo")):
+            for reply in (b"", b"ok", b"ok\n!", b"error"):
+                with patch.object(fleet, "service_socket") as socket, self.assertRaisesRegex(ValueError, "confirm"):
+                    socket.return_value.__enter__.return_value.makefile.return_value = io.BytesIO(reply)
+                    plan.deliver(dict(self.info, pair=False), self.payload)
+            with patch.object(fleet, "service_socket", side_effect=OSError("offline")), self.assertRaises(OSError):
+                plan.deliver(dict(self.info, pair=False), self.payload)
+
+    def test_missing_support_or_lost_pairing_is_rejected_before_approval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old, new = str(root / "old"), str(root / "new")
+            def install(system):
+                for suffix in (plan.PAIR, "/etc/systemd/system/eksys-deploy.socket"):
+                    path = Path(system + suffix)
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.touch()
+            with patch.object(fleet_trial, "STATE", root), patch.object(fleet_trial, "ROOT", root.stat().st_uid):
+                with self.assertRaisesRegex(ValueError, "no Touch ID"):
+                    plan.signing_policy(old, new)
+                install(new)
+                self.assertEqual(plan.signing_policy(old, new), {"pair": True, "signer": None})
+                install(old)
+                with self.assertRaisesRegex(ValueError, "Missing paired"):
+                    plan.signing_policy(old, new)
+                key = root / "mac.der"
+                key.write_bytes(b"k" * 91)
+                key.chmod(0o644)
+                self.assertEqual(plan.signing_policy(old, new), {"pair": False, "signer": plan.digest(key.read_bytes())})
+                key.chmod(0o666)
+                with self.assertRaisesRegex(ValueError, "Unsafe"):
+                    plan.signing_policy(old, new)

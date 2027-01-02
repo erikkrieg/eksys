@@ -66,6 +66,11 @@ test:
 test-deploy-vm:
   nix-build tests/vm --no-out-link --option builders '' --max-jobs 2 --cores 2
 
+# Pair once and update through the signed deployment socket in an offline guest
+[linux]
+test-deploy-touch-vm:
+  nix-build tests/vm --arg touchID true --no-out-link --option builders '' --max-jobs 2 --cores 2
+
 # Write ISO to USB device. Example: just flash results/iso/nixos... /dev/sdc
 flash ISO DEVICE:
   sudo dd if={{ISO}} of={{DEVICE}} bs=4M status=progress conv=fsync

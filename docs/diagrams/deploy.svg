@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="394" viewBox="0 0 800 394" role="img" aria-labelledby="title desc">
-  <title id="title">Try a NixOS change over Tailscale SSH</title>
-  <desc id="desc">Approve a built system on the Mac. A watchdog on the server protects a temporary trial. Confirm over a fresh connection within five minutes of passing local checks to save the system. A missing confirmation triggers local recovery.</desc>
+  <title id="title">Approve a NixOS change with Touch ID</title>
+  <desc id="desc">Review the build on your Mac and approve it once with Touch ID. Pairing also requires the server password once. The server tests the change under a watchdog. After local checks pass, the Mac reconnects over Tailscale SSH to confirm automatically. Confirmation within five minutes allows the server to save the change for boot. Otherwise the server tries to restore the old system.</desc>
   <style>
     text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
     .heading { font-size: 18px; font-weight: 600; }
@@ -91,6 +91,10 @@
   </style>
   <rect class="paper" width="800" height="394" rx="14"/>
   <use xlink:href="#laptop" transform="translate(60 12)"/>
+  <g transform="translate(175 80)">
+    <circle class="face" r="21" stroke-width="1.5"/>
+    <path class="strong" d="M-11 -6C-6 -16 9 -15 13 -4M-13 1Q-13 5 -15 7M-11 10C-6 3 -12 -8 0 -8C6 -8 9 -4 9 2Q9 8 6 13M13 1Q13 5 12 7M-7 13C-1 6 -8 -4 0 -4C8 -4 4 11 1 15M0 0Q0 12 -3 15" style="stroke-width:1.65"/>
+  </g>
   <path class="blue-arrow" d="M216 63H311"/>
   <use xlink:href="#pc" transform="translate(321 11)"/>
   <g transform="translate(443 80)">
@@ -104,15 +108,15 @@
     <circle class="accent" r="18" stroke-width="1.4"/>
     <path class="strong" d="M-9 0L-3 6L9 -7"/>
   </g>
-  <text class="heading" x="135" y="130">Approve on the Mac</text>
-  <text class="caption" x="135" y="154">Mac checks the device.</text>
-  <text class="caption" x="135" y="174">Review the exact build.</text>
+  <text class="heading" x="135" y="130">Approve with Touch ID</text>
+  <text class="caption" x="135" y="154">Review the build on your Mac.</text>
+  <text class="caption" x="135" y="174">Password only for pairing.</text>
   <text class="heading" x="400" y="130">Test on the server</text>
-  <text class="caption" x="400" y="154">Arm recovery first.</text>
+  <text class="caption" x="400" y="154">Run local health checks.</text>
   <text class="caption" x="400" y="174">Keep the old boot choice.</text>
   <text class="heading" x="665" y="130">Reconnect over SSH</text>
-  <text class="caption" x="665" y="154">Check the new system.</text>
-  <text class="caption" x="665" y="174">Request fresh sudo.</text>
+  <text class="caption" x="665" y="154">The Mac verifies the server</text>
+  <text class="caption" x="665" y="174">and confirms automatically.</text>
   <path class="blue-arrow" d="M665 188V202Q665 211 656 211H584"/>
   <rect class="blue-box" x="228" y="190" width="344" height="43" rx="12"/>
   <text class="heading" x="400" y="218">Confirmed within five minutes?</text>
@@ -122,8 +126,8 @@
   <text class="orange" x="626" y="279">No</text>
   <rect class="kept" x="12" y="294" width="376" height="90" rx="13"/>
   <text class="heading green" x="200" y="322">Save for the next boot</text>
-  <text class="caption" x="200" y="347">Verify the saved generation.</text>
-  <text class="caption" x="200" y="367">Record success before enrolling a key.</text>
+  <text class="caption" x="200" y="347">The server checks that the running</text>
+  <text class="caption" x="200" y="367">and saved systems match.</text>
   <rect class="restore" x="412" y="294" width="376" height="90" rx="13"/>
   <text class="heading orange" x="600" y="322">Try to restore the old system</text>
   <text class="caption" x="600" y="347">Recovery runs locally without the Mac.</text>

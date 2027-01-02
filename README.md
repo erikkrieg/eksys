@@ -74,46 +74,61 @@ updates and recovery. Replace `NAME` with the opted-in server's short name.
 just deploy NAME
 ```
 
-**Leave the Mac awake for confirmation.** A Tailscale restart can drop SSH.
-The server runs an independent trial, keeps the previous boot choice and
-starts a five-minute countdown once the new system passes its checks.
+| Situation | What you'll be asked for |
+| --- | --- |
+| Unchanged system | No deployment prompts. The server can still record a newer commit with the same output. |
+| Update on a paired server | **One Touch ID approval** on your Mac. Reconnection and confirmation are automatic. |
+| First pairing with an enrolled server | Touch ID and the **server's sudo password once**. The existing GitHub deploy key stays in place. |
+| First enrollment of a server | The same pairing step, then a separate check of the server's read-only GitHub deploy key. |
 
-![The Mac verifies and approves a prebuilt system. The server tests it under a watchdog. A new Tailscale login and password sudo allow saving for boot. Otherwise the server attempts to restore the previous system.](docs/diagrams/deploy.svg)
+**Keep the Mac awake and leave the terminal open.** A Tailscale restart can
+drop SSH. Once the trial passes its local checks, the Mac has five minutes
+to reconnect and confirm the change.
 
-### Before enrollment
+![Touch ID approves the exact build. The server tests it while keeping the old boot choice. The Mac reconnects over Tailscale SSH and confirms automatically. If confirmation is missing after five minutes, the server tries to restore the old system.](docs/diagrams/deploy.svg)
+
+### Before the first deployment
 
 - [ ] Start with [installed NixOS](hosts/nixos/README.md), Bash, tar, Nix, a working console, a second login and a known-good boot generation. Confirm the operator has a usable sudo password.
 - [ ] Ensure [Tailscale SSH](https://tailscale.com/docs/features/tailscale-ssh) allows the Mac to reach the same non-root login on the server. Leave the policy and login in place during deployment.
-- [ ] Use a Mac with the Tailscale app or CLI, a trusted copy of this checkout and `gh` with repository read and [deploy key administration](https://docs.github.com/en/rest/deploy-keys/deploy-keys#create-a-deploy-key) access for enrollment. Ordinary updates use the server's own key.
+- [ ] Use macOS 11 or later with Touch ID set up, a [Secure Enclave](https://developer.apple.com/documentation/security/protecting-keys-with-the-secure-enclave), Swift from [Xcode Command Line Tools](https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/), Nix and the Tailscale app or CLI.
+- [ ] Sign in to `gh` on the Mac with read access to the private repository. Only new server enrollment needs [deploy key administration](https://docs.github.com/en/rest/deploy-keys/deploy-keys#create-a-deploy-key).
 - [ ] Pause other sessions sharing the operator account. Processes using that account can edit the helpers or saved source. Verify both before sudo.
 
 ### During deployment
 
-| Step | What to expect |
-| --- | --- |
-| Find the server | The Mac trusts the active tailnet on first use. It [saves the device ID and SSH host key](scripts/fleet_peer.py) for the unique matching name and checks both on every connection. No ID entry is needed. |
-| Resolve and build | The first run compares the filtered source, derivation and system on both machines. Later runs fetch on the server. A matching system skips activation and key registration. |
-| Approve a change | Review the commit, current and proposed outputs and changed units. Type `yes` to start a **temporary** trial. Enter the server's sudo password if asked. |
-| Reconnect | The Mac opens fresh, strictly verified Tailscale SSH sessions. Enter the sudo password again to confirm the tested system for boot. The [server worker](scripts/fleet_trial.py) checks services and both system paths before reporting success. |
-| Register once | After a successful first trial, compare the **deploy key** fingerprint on the trusted console with the Mac prompt. Approve one read-only key. The server verifies a fresh fetch of the same commit. |
+1. **Find the server.** The Mac trusts the active tailnet on first use. It [saves the device ID and SSH host key](scripts/fleet_peer.py) for the unique matching name and checks both on each connection.
+2. **Check the build.** The Mac supplies the first snapshot. An enrolled server fetches with its own key. For a change, the server builds the proposed system and the Mac independently checks the private source, derivation and output using Nix.
+3. **Approve one change.** Review the host, commit and affected services. Use [Touch ID](scripts/fleet_touchid.swift) to sign a short-lived approval for this trial. During pairing, enter the server's sudo password to establish trust in this Mac's public key. Other sudo commands still require a password.
+4. **Wait for confirmation.** The [server worker](scripts/fleet_trial.py) tests the system under a watchdog. Once services pass their checks, the Mac reconnects and sends a one-use proof. The server saves the boot choice and verifies both system paths.
+5. **Only for a new enrollment**, compare the GitHub deploy key fingerprint on the trusted console with the Mac prompt. Enter `y` only if they match. The Mac grants read-only access and the server verifies a fresh fetch of the same commit.
 
 The [SSH helper](scripts/fleet_transport.py) uses the Mac login and the peer's
 tailnet address. It bypasses SSH aliases and proxies, disables forwarding and
-connection sharing, and checks its own host key file. The Nix builder key is
-configured separately. No remote checkout or personal GitHub credential is required.
+connection sharing, and checks its own host key file. The server needs no
+checkout or personal GitHub credential. The Nix builder key is separate.
+
+The Mac stores the sealed signing key in
+`${XDG_STATE_HOME:-$HOME/.local/state}/eksys/touch-id/deploy-key.sealed`.
+The server keeps its public half in the root-owned
+`/var/lib/eksys-deploy/mac.der`. After a successful trial, the Mac saves
+the peer and signer in `touch-id/NAME.json` alongside the sealed key. A
+paired server cannot ask the command to reopen a sudo session. Keep these
+files outside Git.
 
 ### If a deployment stops
 
 | Situation | Next step |
 | --- | --- |
 | Tailscale identity mismatch | Stop and check the machine at its console. A replacement machine or a new SSH key needs review. The Mac keeps the saved identity intact. |
+| New Mac, lost signing key or changed Touch ID enrollment | [Adding or removing a fingerprint invalidates the key](https://developer.apple.com/documentation/security/secaccesscontrolcreateflags/biometrycurrentset). Use the server console for administrator recovery. Deployment never replaces a paired key automatically or falls back to a password. |
 | Disconnected, sleeping Mac or lost response | Rerun `just deploy NAME` on the same Mac. It checks the recorded attempt before looking up a newer commit. The original deadline still applies. |
 | No confirmation | The server attempts to restore the previous running system locally. If boot selection changed during a failed save it attempts to repair that too. Wait for a verified result before retrying. |
 | Unfinished registration | Rerun the command. It checks the confirmed trial, fingerprint and existing read-only key before resuming. |
 | Unknown outcome or failed recovery | Use the console. Inspect `/var/lib/eksys-deploy/receipt.json`, the journal and both system paths. Keep the last bootable generation available. Never delete the receipt to force enrollment. |
 | Failed fetch or lost machine | Repair access explicitly. Revoke a lost host's key from the Mac with `just fleet-key revoke NAME FINGERPRINT`. Cached files and installed generations remain. |
 
-- **Pick a commit.** `just deploy NAME` resolves `main` once. Use `just deploy NAME REV` for a full private commit or `just check fleet/NAME REV` for evaluation only.
+- **Pick a commit.** `just deploy NAME` targets `main`. Use `just deploy NAME REV` for a full private commit or `just check fleet/NAME REV` for evaluation only.
 - **Build while the Mac sleeps.** On an enrolled server, `just deploy NAME` checks the latest revision and builds changes. Identical outputs can advance the saved pin. Server-local `just b`, `just bt` and `just update fleet REV` only build. Use the Mac to activate a changed system.
 - **Keep a rescue path.** Restoring a configuration cannot undo mutable data changes or external grants, fix a power failure or prove the next boot. Test kernel and bootloader changes with a supervised reboot.
 
@@ -123,7 +138,7 @@ configured separately. No remote checkout or personal GitHub credential is requi
 | --- | --- |
 | Codex | Use the connected GitHub app for repository operations. Leave the server CLI signed out. The app does not authenticate terminal Git or `gh`. |
 | Fetch | [Fleet helper](scripts/fleet.py) uses `gh api` on the workstation. A provisioned server requests a snapshot through its local socket. A failed service or key check stops the request. |
-| Mac | Downloads only `client.json` as configuration data. The [public default](client/client.json) stays empty. [SSH and Rex](hosts/darwin/eksys/homelab.nix) use the same validated aliases and stable IDs. |
+| Mac profile | The `fleet/eksys` profile uses only `client.json` from the private repository. The [public default](client/client.json) stays empty. [SSH and Rex](hosts/darwin/eksys/homelab.nix) use the same validated aliases and stable IDs. |
 | Server | Its service can read the entire private repository. The returned snapshot includes shared inventory, policy, only this host's directory and the fleet lock. Use a machine trusted to read the repository. |
 | Local state | The `fleet/NAME` directory beside the saved target holds digests, revision records and verified data. Keep these files private. A missing or modified payload stops the rebuild. |
 | Evaluation | The isolated store and cache default to `${XDG_CACHE_HOME:-~/.cache}/eksys-fleet`. `FLEET_EVAL_DIR` can select another absolute directory owned by the login with mode `0700` outside the checkout. First use can download several GiB. |
@@ -200,6 +215,7 @@ Run `just test` for local checks.
 
 - **Workstations** — Client format, SSH and Rex settings, local edits and target selection.
 - **Enrollment** — Seed verification, matching fingerprints, read-only registration and offline revocation.
+- **Approval** — Checks for altered or expired requests. On a Mac, `EKSYS_TOUCHID_TEST=1 just test` also exercises [one real Touch ID approval](tests/test_fleet_touchid_swift.py) with a temporary key.
 - **Recovery** — Lock handling, disconnected sessions, interrupted registration, cached builds and rollback.
 
 Tests use disposable Nix stores, generated data, local Git repositories and
@@ -207,9 +223,11 @@ stand-ins for GitHub, SSH and privileged actions. Fleet commands and tests
 use Python 3.9+ and can request a pinned interpreter from Nix when Python
 is absent.
 
-On x86_64 Linux, run [`just test-deploy-vm`](tests/vm/README.md) for the
-separate QEMU rehearsal with real NixOS generations, systemd, SSH and sudo.
-The guest has a loopback stand-in for Tailscale and no external network.
+On x86_64 Linux, [the QEMU rehearsals](tests/vm/README.md) use real
+NixOS generations, systemd, SSH and sudo. Run `just test-deploy-touch-vm`
+for pairing and signed updates or `just test-deploy-vm` for watchdog
+recovery. The guests use a loopback stand-in for Tailscale and have no
+external network.
 
 ## Binary caches
 

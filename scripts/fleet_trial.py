@@ -37,6 +37,7 @@ ROOTS = Path("/nix/var/nix/gcroots/eksys-deploy")
 KEY_DIR = Path("/var/lib/eksys-fleet-key")
 PUBLIC_DIR = Path("/run/eksys-fleet-key")
 FETCH_SOCKET = Path("/run/eksys-fleet-fetch.sock")
+DEPLOY_SOCKET = Path("/run/eksys-deploy.sock")
 RUNNING = Path("/run/current-system")
 PROFILE = Path("/nix/var/nix/profiles/system")
 BOOT_ID = Path("/proc/sys/kernel/random/boot_id")
@@ -80,6 +81,8 @@ def validate(row):
     system = STORE + "nixos-system-" + re.escape(host) + r"-[a-zA-Z0-9+._=-]+"
     require(all(re.fullmatch(system, row[k]) for k in ("old", "new")) and row["old"] != row["new"])
     require(row["kind"] in ("first", "update"))
+    if "approval" in row:
+        require(isinstance(row["approval"], str) and HEX.fullmatch(row["approval"]))
     require(row["phase"] in (*FINISHED, *UNITS, "starting", "waiting"))
     require(type(row.get("deadline")) is int and row["deadline"] >= 0)
     require(row.get("key") in (None, "empty") or
@@ -271,11 +274,16 @@ def command(row, program, *args, timeout=10, capture=False):
 def health(row, *, restored=False):
     # is-active's exit status alone only proves *one* of the units is active.
     units = ACCESS_UNITS if restored else HEALTH_UNITS
+    signed = not restored and "approval" in row
+    if signed:
+        units = (*units, "eksys-deploy.socket")
     output = command(row, "systemctl", "is-active", *units, capture=True)
     require(output.splitlines() == [b"active"] * len(units), "Required services are unavailable.")
     if restored:
         return
     require(stat.S_ISSOCK(FETCH_SOCKET.lstat().st_mode), "The fleet fetch socket is unavailable.")
+    if signed:
+        require(stat.S_ISSOCK(DEPLOY_SOCKET.lstat().st_mode), "The Mac approval socket is unavailable.")
     if os.path.lexists(row["new"] + "/sw/bin/fleet-health"):
         # tailscaled can be active briefly before its control connection is up.
         deadline = min(until(HEALTH_TIMEOUT), row["deadline"])
@@ -341,7 +349,7 @@ def stop(row, label):
     require("populated 0" in events.splitlines(), "Activation processes remain. Check the host.")
 
 
-def start(host, attempt, revision, identity, old, new, kind):
+def start(host, attempt, revision, identity, old, new, kind, predecessor=None, expires=None, approval=None):
     row = validate(dict(host=host, attempt=attempt, revision=revision, identity=identity,
                         old=old, new=new, kind=kind, phase="starting", deadline=0,
                         boot=BOOT_ID.read_text().strip()))
@@ -349,6 +357,16 @@ def start(host, attempt, revision, identity, old, new, kind):
         secure(Path(system).lstat(), stat.S_ISDIR)
     require(os.path.samefile(sys.executable, new + "/sw/bin/python3"))
     with locked() as previous:
+        if approval is not None:
+            # Recheck under the same lock that publishes the receipt. Even a
+            # rolled-back trial consumes its approval and changes the parent.
+            parent = previous["phase"] + "-" + previous["attempt"] if previous else "none"
+            require(HEX.fullmatch(approval) and predecessor == parent
+                    and 0 < int(expires) - int(time.time()) <= 360,
+                    "The Mac approval is stale or already used.")
+            row["approval"] = approval
+        else:
+            require(not os.path.lexists(STATE / "mac.der"), "Use a signed Mac deployment.")
         if previous:
             require(previous["phase"] in ("committed", "reverted") and previous["host"] == host
                     and previous["attempt"] != attempt, "Resolve the earlier deployment first.")
@@ -372,12 +390,13 @@ def start(host, attempt, revision, identity, old, new, kind):
         record(row, "starting", ACTIVATION_TIMEOUT)
 
 
-def confirm(host, attempt, secret):
+def confirm(host, attempt, secret, approval=None):
     require(re.fullmatch(rb"[0-9a-f]{64}", secret) and HEX.fullmatch(attempt)
             and hmac.compare_digest(hashlib.sha256(secret).hexdigest(), attempt),
             "Incorrect deployment confirmation.")
     with locked() as row:
         require(row and row["host"] == host and row["attempt"] == attempt
+                and row.get("approval") == approval
                 and row["phase"] == "waiting", "This trial is no longer awaiting confirmation.")
         check_system(row, "new", "old")
         remaining(row)
@@ -523,9 +542,13 @@ def watch(attempt):
 
 def main(args):
     require(os.geteuid() == ROOT and re.fullmatch(STORE + r"fleet_trial\.py", str(WORKER)),
-            "Run the immutable deployment worker under sudo.")
+            "Run the immutable deployment worker as root.")
     secure(WORKER.lstat(), stat.S_ISREG)
-    if len(args) == 8 and args[0] == "start":
+    if len(args) == 11 and args[0] == "signed-start":
+        start(*args[1:])
+    elif len(args) == 4 and args[0] == "signed-confirm":
+        confirm(args[1], args[2], sys.stdin.buffer.read(65), args[3])
+    elif len(args) == 8 and args[0] == "start":
         start(*args[1:])
     elif len(args) == 3 and args[0] == "confirm":
         secret = sys.stdin.buffer.read(65)

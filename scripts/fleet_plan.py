@@ -1,11 +1,13 @@
 """Unprivileged NixOS preparation. Only a matching root receipt can advance a changed system."""
 
 from contextlib import contextmanager
+import base64
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import socket
 import stat
 import subprocess
 import tempfile
@@ -24,10 +26,21 @@ OUTCOMES = ("committed", "reverted")
 TRIAL = ("prepared", *ACTIVE, *OUTCOMES)
 WORKER = Path(__file__).with_name("fleet_trial.py")
 GC_LINK = "trial-system"
+PAIR = "/sw/bin/eksys-deploy-pair"
+MAX_REQUEST = 4096
 
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def encode(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode("ascii")
+
+
+def message(info, predecessor, expires):
+    selection = {k: info[k] for k in ("host", "attempt", "revision", "identity", "old", "system", "kind", "worker")}
+    return dict(selection, purpose="eksys-deploy-v1", predecessor=predecessor or "none", expires=expires)
 
 
 def identity(pin):
@@ -42,7 +55,7 @@ def identity(pin):
 def approval(info):
     # Commit to the exact endpoints, revision, evaluated source and worker.
     trial = {k: v for k, v in info.items() if k not in ("phase", "reason")}
-    return digest(json.dumps(trial, sort_keys=True, separators=(",", ":")).encode())
+    return digest(encode(trial))
 
 
 def evaluate(host, pin, raw):
@@ -114,29 +127,77 @@ def store_worker(expected):
     return path
 
 
-def privileged(info, proof=None):
-    """No sudo -S. Only the one-use confirmation is on stdin. Passwords use /dev/tty."""
-    fleet.require(os.isatty(0) and os.isatty(1) and os.getuid() != 0,
-                  "Use an attended, non-root operator terminal for sudo.")
-    name = fleet_trial.STORE + "nixos-system-" + re.escape(info["host"]) + r"-[a-zA-Z0-9+._=-]+"
-    fleet.require(fleet.HOST.fullmatch(info["host"]) and all(re.fullmatch(name, info[k])
-                  for k in ("old", "system")), "Unexpected NixOS output for this host.")
-    worker = store_worker(info["worker"])
-    env = {"PATH": "/run/current-system/sw/bin", "TERM": os.getenv("TERM", "dumb")}
-    sudo = ["/run/wrappers/bin/sudo", "-k", "-H"]
-    command = ["--", info["system"] + "/sw/bin/python3", "-IB", worker]
-    if proof is None:
-        command += ["start", info["host"], info["attempt"], info["revision"], info["identity"],
-                    info["old"], info["system"], info["kind"]]
+def signing_policy(old, new):
+    """The first pairing installs the socket. A broken socket never asks for sudo."""
+    marker = "/etc/systemd/system/eksys-deploy.socket"
+    fleet.require(Path(new + PAIR).is_file() and Path(new + marker).is_file(),
+                  "This revision has no Touch ID deployment service. Select a supported revision.")
+    pairing = not Path(old + marker).is_file()
+    path = fleet_trial.STATE / "mac.der"
+    signer = None
+    if os.path.lexists(path):
+        fleet_trial.secure(fleet_trial.STATE.lstat(), stat.S_ISDIR)
+        info = path.lstat()
+        fleet_trial.secure(info, stat.S_ISREG)
+        fleet.require(info.st_size == 91 and stat.S_IMODE(info.st_mode) == 0o644,
+                      "Check the paired Mac key on the console.")
+        signer = digest(path.read_bytes())
+    fleet.require(pairing or signer, "Missing paired Mac key. Check the server console before recovering access.")
+    return dict(pair=pairing, signer=signer)
+
+
+def submit(info, receipt, data):
+    """Relay a bounded request. Only the installed verifier can authorize it."""
+    fleet.require(0 < len(data) <= MAX_REQUEST, "Missing or oversized authorization.")
+    packet = json.loads(data, object_pairs_hook=fleet.unique_fields)
+    fleet.require(isinstance(packet, dict) and isinstance(packet.get("message"), dict),
+                  "Invalid authorization packet.")
+    signed = packet["message"]
+    proof = packet.get("proof")
+    confirming = info["phase"] == "waiting"
+    expected = {"message", "public", "signature"} | ({"proof"} if confirming else set())
+    fleet.require(set(packet) == expected and type(signed["expires"]) is int
+                  and signed == message(info, signed["predecessor"], signed["expires"]),
+                  "Signature belongs to a different deployment.")
+    if info["signer"]:
+        fleet.require(digest(base64.b64decode(packet["public"], validate=True)) == info["signer"],
+                      "This host is paired with a different Mac key.")
+    if confirming:
+        fleet.require(receipt and receipt.get("approval") == digest(encode(signed))
+                      and isinstance(proof, str) and fleet.COMMIT.fullmatch(proof)
+                      and digest(proof.encode("ascii")) == info["attempt"],
+                      "Confirmation belongs to a different deployment.")
     else:
-        command += ["confirm", info["host"], info["attempt"]]
-        # Probe the very same sudoers command without a proof. If it runs,
-        # the worker exits 65 without touching the trial. sudo -k bypasses
-        # any cached timestamp on both the probe and the real invocation.
-        probe = subprocess.run([*sudo, "-n", *command],
-                               env=env, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
-        fleet.require(probe.returncode == 1, "Cannot verify password-required sudo. Withholding confirmation.")
-    subprocess.run([*sudo, *command], check=True, env=env, input=proof)
+        parent = receipt["phase"] + "-" + receipt["attempt"] if receipt else "none"
+        fleet.require(info["phase"] == "prepared" and signed["predecessor"] == parent,
+                      "The previous deployment receipt changed.")
+    payload = encode(dict(packet, worker=store_worker(info["worker"]), proof=proof))
+    fleet.require(len(payload) <= MAX_REQUEST, "Oversized authorization.")
+    deliver(info, payload)
+
+
+def deliver(info, payload):
+    if info["pair"] and info["phase"] == "prepared":
+        fleet.require(os.isatty(0) and os.isatty(1) and os.getuid() != 0,
+                      "Use an attended operator terminal to pair the Mac.")
+        name = fleet_trial.STORE + "nixos-system-" + re.escape(info["host"]) + r"-[a-zA-Z0-9+._=-]+"
+        fleet.require(fleet.HOST.fullmatch(info["host"]) and all(re.fullmatch(name, info[key])
+                      for key in ("old", "system")), "Unexpected NixOS output for this host.")
+        fleet.require(signing_policy(info["old"], info["system"])["pair"],
+                      "The running system already supports signed deployments. Refusing to pair.")
+        # The signature goes on stdin. sudo reads the password from /dev/tty.
+        result = subprocess.run(["/run/wrappers/bin/sudo", "-k", "-H", "--", info["system"] + PAIR],
+                                input=payload, stdout=subprocess.PIPE, check=True,
+                                env={"PATH": "/run/current-system/sw/bin", "TERM": os.getenv("TERM", "dumb")})
+        reply = result.stdout
+    else:
+        with fleet.service_socket(fleet_trial.DEPLOY_SOCKET) as connection:
+            connection.sendall(payload)
+            connection.shutdown(socket.SHUT_WR)
+            with connection.makefile("rb") as response:
+                reply = response.read(4)
+    fleet.require(reply == b"ok\n", "The server did not confirm the signed request. "
+                  "Check the eksys-deploy service journal and re-run to inspect the trial.")
 
 
 def steady(host, saved, receipt, directory):
@@ -214,7 +275,7 @@ class Server:
         pin = p["candidate"]
         info = dict(host=self.host, phase="prepared", revision=pin["revision"], identity=identity(pin),
                     system=pin["system"], old=p["old"], attempt=p["attempt"], kind=p["kind"],
-                    worker=p["worker"], units=p["units"])
+                    worker=p["worker"], units=p["units"], pair=p["pair"], signer=p["signer"])
         fleet.require(all(fleet.COMMIT.fullmatch(v) for v in (
             p["attempt"], p["worker"], pin["sha256"])) and SYSTEM.fullmatch(p["old"])
             and info["system"] != p["old"] and p["kind"] in ("first", "update")
@@ -293,7 +354,8 @@ class Server:
         self.pending = dict(attempt=attempt, kind="first" if first else "update",
                             predecessor=self.receipt and self.receipt["attempt"],
                             old=old, candidate=candidate, ticket=revision if first else None,
-                            worker=digest(WORKER.read_bytes()), units=changed_units(old, output))
+                            worker=digest(WORKER.read_bytes()), units=changed_units(old, output),
+                            **signing_policy(old, output))
         save_json(self.path, self.pending)
         return self.observe()
 

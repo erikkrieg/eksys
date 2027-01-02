@@ -1,7 +1,9 @@
 # Keep this test independent of private flake inputs.
 {
   recoveryFailures ? false,
+  touchID ? false,
 }:
+assert !(recoveryFailures && touchID);
 let
   lock = builtins.fromJSON (builtins.readFile ../../flake.lock);
   pin = lock.nodes.${lock.nodes.root.inputs.nixpkgs}.locked;
@@ -11,17 +13,30 @@ let
   };
   pkgs = import nixpkgs { system = "x86_64-linux"; };
   worker = ../../scripts/fleet_trial.py;
-  cases = if recoveryFailures then ./recovery.py else ./deploy.py;
+  cases =
+    if touchID then
+      ./touch.py
+    else if recoveryFailures then
+      ./recovery.py
+    else
+      ./deploy.py;
   helper = pkgs.runCommand "trial-helper" { } ''
     mkdir "$out"
     cp ${../../scripts/fleet.py} "$out/fleet.py"
     cp ${../../scripts/fleet_plan.py} "$out/fleet_plan.py"
     cp ${worker} "$out/fleet_trial.py"
     cp ${./attend.py} "$out/attend.py"
+    ${pkgs.lib.optionalString touchID ''cp ${./submit.py} "$out/submit.py"''}
   '';
 in
 pkgs.testers.runNixOSTest {
-  name = if recoveryFailures then "eksys-deploy-guards" else "eksys-deploy";
+  name =
+    if touchID then
+      "eksys-deploy-touch"
+    else if recoveryFailures then
+      "eksys-deploy-guards"
+    else
+      "eksys-deploy";
   requiredFeatures.kvm = false;
   nodes.server =
     {
@@ -70,7 +85,9 @@ pkgs.testers.runNixOSTest {
         extraGroups = [ "wheel" ];
         linger = true;
       };
-      security.sudo.wheelNeedsPassword = false;
+      security.sudo.wheelNeedsPassword = touchID;
+      # Keep sudo's terminal separate from the signed packet on stdin.
+      security.sudo.extraConfig = lib.mkIf touchID "Defaults use_pty";
       environment.etc."trial-helper".source = helper;
       system.activationScripts.countTests.text = ''
         echo "$systemConfig" >> /run/live-activations
@@ -87,89 +104,99 @@ pkgs.testers.runNixOSTest {
           KillMode = "control-group";
         };
       };
-      specialisation.candidate.configuration = {
-        security.sudo.wheelNeedsPassword = lib.mkForce true;
-        systemd.services.tailscaled.environment.GENERATION = lib.mkForce "B";
-        # Fail after the running link or boot profile has already changed.
-        systemd.services.fault = {
-          wantedBy = [ "multi-user.target" ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
+      # For a signed deployment, A predates pairing. Both B and C include
+      # the real verifier, so the B -> C handoff must go through its socket.
+      specialisation = lib.genAttrs ([ "candidate" ] ++ lib.optional touchID "update") (name: {
+        configuration = {
+          imports = lib.optional touchID (import ../../scripts/fleet_authorize.nix { owner = "operator"; });
+          security.sudo.wheelNeedsPassword = lib.mkForce true;
+          systemd.services.tailscaled.environment.GENERATION = lib.mkForce (
+            if name == "candidate" then "B" else "C"
+          );
+          # Fail after the running link or boot profile has already changed.
+          systemd.services.fault = {
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+            };
+            script = ''
+              if test -e /run/fail-activation; then
+                readlink -f /run/current-system > /run/failed-active
+                exit 1
+              fi
+            '';
           };
-          script = ''
-            if test -e /run/fail-activation; then
-              readlink -f /run/current-system > /run/failed-active
+          boot.loader.grub.extraInstallCommands = ''
+            if test -e /run/fail-boot; then
+              ${pkgs.coreutils}/bin/readlink -f /nix/var/nix/profiles/system > /run/failed-boot
               exit 1
             fi
           '';
-        };
-        boot.loader.grub.extraInstallCommands = ''
-          if test -e /run/fail-boot; then
-            ${pkgs.coreutils}/bin/readlink -f /nix/var/nix/profiles/system > /run/failed-boot
-            exit 1
-          fi
-        '';
-        systemd.services.eksys-fleet-key = {
-          wantedBy = [ "multi-user.target" ];
-          serviceConfig = {
-            Type = "oneshot";
-            RemainAfterExit = true;
-            StateDirectory = "eksys-fleet-key";
-            StateDirectoryMode = "0700";
-            RuntimeDirectory = "eksys-fleet-key";
-            RuntimeDirectoryMode = "0755";
+          systemd.services.eksys-fleet-key = {
+            wantedBy = [ "multi-user.target" ];
+            serviceConfig = {
+              Type = "oneshot";
+              RemainAfterExit = true;
+              StateDirectory = "eksys-fleet-key";
+              StateDirectoryMode = "0700";
+              RuntimeDirectory = "eksys-fleet-key";
+              RuntimeDirectoryMode = "0755";
+            };
+            # A disposable key remains in the guest across trial rollbacks.
+            path = [ pkgs.openssh ];
+            script = ''
+              umask 077
+              key="$STATE_DIRECTORY/id_ed25519"
+              if [ ! -e "$key" ]; then
+                ssh-keygen -q -t ed25519 -f "$key" -N "" -C ""
+              fi
+              ssh-keygen -y -f "$key" | cut -d ' ' -f1-2 > "$RUNTIME_DIRECTORY/id_ed25519.pub"
+              chmod 0644 "$RUNTIME_DIRECTORY/id_ed25519.pub"
+            '';
           };
-          # A disposable key remains in the guest across trial rollbacks.
-          path = [ pkgs.openssh ];
-          script = ''
-            umask 077
-            key="$STATE_DIRECTORY/id_ed25519"
-            if [ ! -e "$key" ]; then
-              ssh-keygen -q -t ed25519 -f "$key" -N "" -C ""
-            fi
-            ssh-keygen -y -f "$key" | cut -d ' ' -f1-2 > "$RUNTIME_DIRECTORY/id_ed25519.pub"
-            chmod 0644 "$RUNTIME_DIRECTORY/id_ed25519.pub"
-          '';
-        };
-        systemd.sockets.eksys-fleet-fetch = {
-          wantedBy = [ "sockets.target" ];
-          socketConfig.ListenStream = "/run/eksys-fleet-fetch.sock";
-        };
-        systemd.services.eksys-fleet-fetch.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/true";
-        environment.systemPackages = [
-          pkgs.python3
-          (pkgs.writeShellScriptBin "fleet-health" ''
-            if test -e /run/hold-health; then
-              echo ready > /run/health-started
-              exec ${pkgs.coreutils}/bin/sleep 60
-            fi
-            if test -e /run/fail-health; then
-              echo failed > /run/health-failed
-              exit 1
-            fi
-            if test -e /run/retry-health; then
-              ${pkgs.coreutils}/bin/mv /run/retry-health /run/health-retried
-              exit 1
-            fi
-          '')
-          (pkgs.writeScriptBin "operator-pty" ''
-            #!${pkgs.python3.withPackages (ps: [ ps.pexpect ])}/bin/python3
-            import sys
-            from pathlib import Path
+          systemd.sockets.eksys-fleet-fetch = {
+            wantedBy = [ "sockets.target" ];
+            socketConfig.ListenStream = "/run/eksys-fleet-fetch.sock";
+          };
+          systemd.services.eksys-fleet-fetch.serviceConfig.ExecStart = "${pkgs.coreutils}/bin/true";
+          environment.systemPackages = [
+            pkgs.python3
+            (pkgs.writeShellScriptBin "fleet-health" ''
+              if test -e /run/hold-health; then
+                echo ready > /run/health-started
+                exec ${pkgs.coreutils}/bin/sleep 60
+              fi
+              if test -e /run/fail-health; then
+                echo failed > /run/health-failed
+                exit 1
+              fi
+              if test -e /run/retry-health; then
+                ${pkgs.coreutils}/bin/mv /run/retry-health /run/health-retried
+                exit 1
+              fi
+            '')
+            (pkgs.writeScriptBin "operator-pty" ''
+              #!${pkgs.python3.withPackages (ps: [ ps.pexpect ])}/bin/python3
+              import sys
+              from pathlib import Path
 
-            import pexpect
+              import pexpect
 
-            child = pexpect.spawn(sys.argv[1], sys.argv[2:], encoding="utf-8", timeout=60)
-            child.expect(r"(?i)password[^\n]*:")
-            child.sendline(Path("/run/operator-password").read_text().strip())
-            child.expect(pexpect.EOF)
-            print(child.before)
-            child.close()
-            sys.exit(child.exitstatus if child.exitstatus is not None else 1)
-          '')
-        ];
-      };
+              child = pexpect.spawn(sys.argv[1], sys.argv[2:], encoding="utf-8", timeout=${
+                if touchID then "180" else "60"
+              })
+              child.expect(r"(?i)password[^\n]*:")
+              child.sendline(Path("/run/operator-password").read_text().strip())
+              child.expect(pexpect.EOF)
+              print(child.before)
+              child.close()
+              sys.exit(child.exitstatus if child.exitstatus is not None else 1)
+            '')
+          ]
+          ++ lib.optional touchID pkgs.openssl;
+        };
+      });
     };
   # Compute the approval independently of the guest's copy and Nix daemon.
   testScript =

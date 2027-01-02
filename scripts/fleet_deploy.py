@@ -1,6 +1,7 @@
 """One attended Tailscale deployment. The Mac witnesses access and the server owns recovery."""
 
 from contextlib import redirect_stdout
+import base64
 import json
 import os
 from pathlib import Path
@@ -54,47 +55,55 @@ def dispatch(server, action, args, stream):
         pin, raw = plan.verified_fetch(host, server.current)
         return server.select(pin, raw)
 
-    fleet.require(phase in plan.TRIAL and args == [info["attempt"], plan.approval(info)],
+    expected = [info.get("attempt"), plan.approval(info)]
+    pairing = action == "pair" and phase == "prepared" and info["pair"]
+    fleet.require(phase in plan.TRIAL and (args == expected if not pairing else
+                  len(args) == 3 and args[:2] == expected and fleet.COMMIT.fullmatch(args[2])),
                   "Deployment changed or does not match the approved plan.")
     if action == "cancel" and phase == "prepared":
-        fleet.require(not server.pending.get("submitting"), "Previous sudo handoff is unresolved. "
+        until = server.pending.get("submitting", 0)
+        fleet.require(type(until) is int and until < time.time(), "Previous deployment handoff is unresolved. "
                       "Inspect the server receipt and journal before retrying this exact plan.")
         return server.clear()
     if action == "reconcile":
         return server.reconcile()
-    if action == "apply" and phase == "prepared":
-        server.payload()
-        server.pending["submitting"] = True
-        plan.save_json(server.path, server.pending)
-        try:
-            return plan.privileged(info)
-        except (subprocess.CalledProcessError, ValueError, OSError) as exc:
-            # An SSH loss does not prove what happened to the remote process.
-            # A normal local refusal with no root receipt is safe to cancel.
-            refused = not isinstance(exc, subprocess.CalledProcessError) or 0 < exc.returncode < 128
-            if (refused and not isinstance(exc, fleet_transport.Disconnected)
-                    and plan.fleet_trial.read_receipt() == server.receipt):
-                server.pending["submitting"] = False
-                plan.save_json(server.path, server.pending)
-            raise
-    if phase == "waiting" and action in ("proof", "confirm"):
-        # Two independent SSH sessions. The one-use proof goes through
-        # stdin only. The interactive session keeps the terminal for sudo.
+    if phase == "prepared" and info["pair"] and action in ("stage", "pair"):
+        # Separate binary and interactive connections. The attended call
+        # names the digest, so a changed staging file cannot select a key.
         fleet.require(re.fullmatch(r"eksys-deploy-[0-9a-f]{32}", fleet.ROOT.name),
-                      "Confirm through the disposable SSH helper.")
-        proof_path = fleet.ROOT / (".proof-" + info["attempt"])
-        if action == "proof":
-            proof = stream.read(65)
-        else:
-            proof = fleet.read_private(proof_path)
-            proof_path.unlink()
-        fleet.require(re.fullmatch(rb"[a-f0-9]{64}", proof) and plan.digest(proof) == info["attempt"],
-                      "Confirmation belongs to a different deployment.")
-        if action == "proof":
-            return fleet.save_private(proof_path, proof)
+                      "Pair through the disposable SSH helper.")
+        path = fleet.ROOT / (".pair-" + info["attempt"])
+        if action == "stage":
+            data = stream.read(plan.MAX_REQUEST + 1)
+            fleet.require(0 < len(data) <= plan.MAX_REQUEST, "Invalid pairing request.")
+            return fleet.save_private(path, data)
+        data = fleet.read_private(path)
+        path.unlink()
+        fleet.require(plan.digest(data) == args[2], "The staged Mac pairing changed.")
+    elif phase == "prepared" and not info["pair"] and action == "apply":
+        data = stream.read(plan.MAX_REQUEST + 1)
+    elif phase == "waiting" and action == "confirm":
         server.payload()
-        return plan.privileged(info, proof)
-    raise ValueError("Unexpected request for this deployment phase.")
+        return plan.submit(info, server.receipt, stream.read(plan.MAX_REQUEST + 1))
+    else:
+        raise ValueError("Unexpected request for this deployment phase.")
+
+    server.payload()
+    # A disconnected socket can already have queued a valid request. Keep
+    # the plan past the maximum approval lifetime and service runtime. The
+    # same request can still be inspected or retried during this window.
+    previous = server.pending.get("submitting", 0)
+    server.pending["submitting"] = int(time.time()) + 360 + 60
+    plan.save_json(server.path, server.pending)
+    try:
+        return plan.submit(info, server.receipt, data)
+    except subprocess.CalledProcessError as exc:
+        # A synchronous failure during attended pairing is different from
+        # a lost acknowledgment from an independently running service.
+        if pairing and 0 < exc.returncode < 128 and plan.fleet_trial.read_receipt() == server.receipt:
+            server.pending["submitting"] = previous
+            plan.save_json(server.path, server.pending)
+        raise
 
 
 def remote_action(action, host, args, stream=None):
@@ -126,8 +135,10 @@ def parse_status(reply, host):
             fields.update(("revision", "identity"))
             fleet.require(all(fleet.COMMIT.fullmatch(info[k]) for k in ("revision", "identity")), error)
         if phase in plan.TRIAL:
-            fields.update(("kind", "old", "attempt", "worker", "units"))
+            fields.update(("kind", "old", "attempt", "worker", "units", "pair", "signer"))
             fleet.require(info["kind"] in ("first", "update") and plan.SYSTEM.fullmatch(info["old"])
+                          and type(info["pair"]) is bool
+                          and (info["pair"] and info["signer"] is None or fleet.COMMIT.fullmatch(info["signer"]))
                           and info["system"] != info["old"] and fleet.COMMIT.fullmatch(info["attempt"])
                           and fleet.COMMIT.fullmatch(info["worker"]) and isinstance(info["units"], list)
                           and all(plan.UNIT.fullmatch(n) for n in info["units"]), error)
@@ -170,7 +181,7 @@ def finish(remote, info, candidate=None):
                 "If the message scrolled away, run this on the trusted console.\n"
                 "  ssh-keygen -lf /run/eksys-fleet-key/id_ed25519.pub -E sha256\n"
                 "Only approve a verified first enrollment. This grants read access to the private repo.",
-                f"register {host}")
+                "y")
         fleet.require(status(remote, host) == info, "Enrollment changed. Stopping before registration.")
         fleet_keys.manage(["register", host, fingerprint])
     remote("finish", expected)
@@ -180,17 +191,13 @@ def finish(remote, info, candidate=None):
     print(f"Enrolled {host} at {commit}.")
 
 
-def review(info):
-    changes = ", ".join(info["units"]) or "none detected"
-    caution = ("\nCheck console recovery, a second login and your sudo password first."
-               if info["kind"] == "first" else "")
-    confirm(f"Try this system on {info['host']}?\n"
-            f"  Current     {info['old']}\n  Proposed    {info['system']}\n"
-            f"  Commit      {info['revision']}\n  Selection   {info['identity']}\n"
-            f"  Worker      {info['worker']}\n  Changed units that may restart   {changes}\n"
-            "SSH may disconnect. Leave this terminal open for fresh sudo on reconnect.\n"
-            "The server will try to restore the old system if unconfirmed after five minutes."
-            + caution, "yes")
+def review(info, predecessor):
+    # This module and the Swift signer stay on the Mac.
+    if __package__:
+        from . import fleet_touchid
+    else:
+        import fleet_touchid
+    return fleet_touchid.approve(info, predecessor)
 
 
 class Deployment:
@@ -201,6 +208,12 @@ class Deployment:
         self.revision = revision
         self.peer = [peer.device_id, peer.fingerprint]
         self.path = fleet.private_dir(fleet.state_dir() / "deploy") / f"{host}.json"
+        self.pair_path = fleet.private_dir(fleet.state_dir() / "touch-id") / f"{host}.json"
+        self.paired = plan.read_json(self.pair_path)
+        if os.path.lexists(self.pair_path):
+            fleet.require(isinstance(self.paired, dict) and self.paired.get("peer") == self.peer
+                          and fleet.COMMIT.fullmatch(self.paired["signer"]),
+                          "The paired server differs from this Mac's Tailscale identity record.")
         self.intent = plan.read_json(self.path)
         if os.path.lexists(self.path):
             fleet.require(isinstance(self.intent, dict), "Unreadable Mac deployment record.")
@@ -210,7 +223,7 @@ class Deployment:
         self.preparing = False
         self.seed = None
         self.started = False
-        self.confirming = False
+        self.confirmations = 0
         self.last_phase = None
         self.deadline = None
         self.reconnect_until = None
@@ -231,6 +244,7 @@ class Deployment:
         request = self.revision
         args = []
         if baseline["phase"] == "new":
+            fleet.require(not self.paired, "A paired server requested enrollment. Check the console.")
             fleet.require(all(entry["title"] != "eksys-fleet/" + host for entry in fleet_keys.entries()),
                           "A deploy key already exists for this host. Check its identity before enrollment.")
             pin, archive = fleet.download(request, host)
@@ -275,8 +289,26 @@ class Deployment:
         fleet.require(not self.started, "No handoff receipt yet. Re-run the command to inspect this "
                       "attempt before approving another handoff.")
         try:
-            review(info)
-        except (ValueError, KeyboardInterrupt, EOFError):
+            fleet.require(not self.paired or (not info["pair"] and info["signer"] == self.paired["signer"]),
+                          "A paired host requested sudo or changed its signing key. Check the server console.")
+            # Do not sign an output supplied solely by a writable remote
+            # account. Match it to an independent Mac evaluation first.
+            candidate = self.seed
+            if candidate is None:
+                # Only a locally evaluated seed or prior Mac approval can
+                # freeze a floating ref across a pre-handoff interruption.
+                request = self.intent.get("revision")
+                if not request and self.intent["seeded"]:
+                    request = self.intent["seeded"][0]
+                if not request:
+                    request = self.intent["requested"] if self.revision == "main" else self.revision
+                pin, archive = fleet.download(request, self.host)
+                candidate, _, _ = plan.evaluate(self.host, pin, archive)
+            fleet.require(candidate["revision"] == info["revision"] and candidate["system"] == info["system"]
+                          and plan.identity(candidate) == info["identity"],
+                          "The Mac and server evaluated different revisions or systems. No approval sent.")
+            authorization = review(info, self.intent["predecessor"])
+        except (ValueError, KeyboardInterrupt, EOFError, OSError, subprocess.SubprocessError):
             try:
                 self.remember(cancelling=True)
                 remote("cancel", *args)
@@ -285,24 +317,32 @@ class Deployment:
                 print("Could not verify cancellation. Inspect the pending handoff before trying again.",
                       file=sys.stderr)
             raise
-        # Store the exact reviewed transaction before asking for sudo. A
-        # disconnect at any following instruction is an unknown outcome.
+        # Persist the one approval for reconnect. A disconnect after this
+        # point can have an unknown outcome, even before the SSH reply.
         self.remember(approval=args[1], revision=info["revision"], identity=info["identity"], cancelling=False,
-                      system=info["system"])
+                      system=info["system"], authorization=authorization)
         self.started = True
-        print("Starting an independent local trial. Waiting for verified Tailscale access…", flush=True)
-        remote("apply", *args, tty=True)
+        data = plan.encode(authorization)
+        print("Starting a supervised trial. Waiting for verified Tailscale access…", flush=True)
+        if info["pair"]:
+            remote("stage", *args, data=data)
+            remote("pair", *args, plan.digest(data), tty=True)
+        else:
+            remote("apply", *args, data=data)
 
     def prove(self, remote, info, args):
         self.check(info)
         fleet.require(self.intent.get("approval") == args[1], "No approval for this deployment.")
-        fleet.require(not self.confirming, "Confirmation response lost. Re-run the command to inspect "
-                      "the same deadline and retry if it is still waiting.")
-        print("Reconnected to the tested system. Authenticate with fresh sudo to keep it for boot.",
-              flush=True)
-        remote("proof", *args, data=self.intent["secret"].encode("ascii"))
-        self.confirming = True
-        remote("confirm", *args, tty=True)
+        # Each retry follows a new peer check and the same waiting receipt.
+        # The worker consumes the proof under lock without extending the trial.
+        fleet.require(self.confirmations < 3, "Confirmation interrupted repeatedly. Re-run the command "
+                      "to inspect the same deadline and retry if it is still waiting.")
+        approval = self.intent["authorization"]
+        fleet.require(approval["message"] == plan.message(info, self.intent["predecessor"],
+                      approval["message"]["expires"]), "The saved Mac authorization changed.")
+        print("Reconnected to the healthy trial. Confirming the same system for boot…", flush=True)
+        self.confirmations += 1
+        remote("confirm", *args, data=plan.encode(dict(approval, proof=self.intent["secret"])))
 
     def record_outcome(self, info, approval=None):
         # Discard the challenge as soon as it cannot be used. Keep enough
@@ -319,6 +359,12 @@ class Deployment:
             fleet.require(self.intent.get("approval") == args[1]
                           and self.intent.get("outcome", info["phase"]) == info["phase"],
                           "The completed deployment differs from this Mac's approved system.")
+            # Remember the first committed signature on the Mac. A later
+            # server-side request cannot silently reopen an interactive PTY.
+            if info["phase"] == "committed" and not self.paired and "authorization" in self.intent:
+                public = base64.b64decode(self.intent["authorization"]["public"], validate=True)
+                self.paired = dict(peer=self.peer, signer=plan.digest(public))
+                plan.save_json(self.pair_path, self.paired)
         self.record_outcome(info, args[1])
         remote("reconcile", *args)
         self.completed(remote, status(remote, self.host), info)
@@ -367,6 +413,18 @@ class Deployment:
                 fleet.require(fleet.COMMIT.fullmatch(prior), "Invalid pending revision.")
                 fleet.require(self.revision in ("main", prior),
                               f"An earlier deployment is pending. Resume 'just deploy {self.host} {prior}' first.")
+            if self.intent and self.intent.get("cancelling"):
+                # An earlier socket request could still have reached root.
+                # Never release a confirmation after an attempted cancellation.
+                if phase == "prepared":
+                    self.check(info)
+                    remote("cancel", info["attempt"], plan.approval(info))
+                    self.forget()
+                    print("Cancelled the previous deployment. Run again to prepare another change.")
+                    return
+                fleet.require(phase not in ("waiting", "committed", "enrolling"),
+                              "Cancellation pending. Withholding confirmation. Let the trial roll back "
+                              "and re-run to verify the result.")
             if phase in ("new", "ready", "enrolling"):
                 if resuming:
                     return self.completed(remote, info, self.intent)

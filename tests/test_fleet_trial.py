@@ -48,6 +48,7 @@ class TrialTests(unittest.TestCase):
         self.mock(trial.socket, "gethostname", return_value="node")
         self.mock(trial.socket, "socket")
         self.mock(trial, "FETCH_SOCKET", SimpleNamespace(lstat=lambda: SimpleNamespace(st_mode=stat.S_IFSOCK)))
+        self.mock(trial, "DEPLOY_SOCKET", SimpleNamespace(lstat=lambda: SimpleNamespace(st_mode=stat.S_IFSOCK)))
         trial.WORKER.touch()
         trial.BOOT_ID.write_text("same-boot")
         self.old = str(root / ("a" * 32 + "-nixos-system-node-1"))
@@ -135,7 +136,8 @@ class TrialTests(unittest.TestCase):
             elif argv[2:] == list(trial.ACCESS_UNITS):
                 result.stdout = b"\n".join(self.access)
             else:
-                self.assertEqual(argv[1:], ["is-active", *trial.HEALTH_UNITS])
+                signed = ["eksys-deploy.socket"] if "approval" in trial.read_receipt() else []
+                self.assertEqual(argv[1:], ["is-active", *trial.HEALTH_UNITS, *signed])
                 result.stdout = b"\n".join(self.health)
         else:
             self.assertEqual(argv[0], str(self.bin / "fleet-health"))
@@ -155,6 +157,59 @@ class TrialTests(unittest.TestCase):
         self.assertEqual(self.actions, [])
         trial.watch(ATTEMPT)
         return trial.read_receipt()
+
+    def test_signed_approval_binds_the_proof_and_survives_a_long_activation(self):
+        approval = "a" * 64
+        clock = self.mock(trial.time, "time", return_value=500)
+        self.health.append(b"active")
+        def confirm_signed():
+            clock.return_value = 900  # The original start window has closed.
+            before = trial.read_receipt()
+            self.assertEqual(before["approval"], approval)
+            for other in (None, "c" * 64):
+                with self.assertRaisesRegex(ValueError, "no longer awaiting"):
+                    trial.confirm("node", ATTEMPT, SECRET, other)
+            self.assertEqual(trial.read_receipt(), before)
+            self.mock(sys, "stdin", SimpleNamespace(buffer=io.BytesIO(SECRET)))
+            trial.main(["signed-confirm", "node", ATTEMPT, approval])
+        self.wait = confirm_signed
+        trial.main(["signed-start", *self.args, "none", "800", approval])
+        trial.watch(ATTEMPT)
+        self.assertEqual(trial.read_receipt()["phase"], "committed")
+        self.assertEqual(self.actions, [("test", self.new), ("boot", self.new)])
+        self.assertNotIn(SECRET, self.receipt.read_bytes())
+
+    def test_signed_start_rechecks_previous_receipt_and_expiry_under_lock(self):
+        self.mock(trial.time, "time", return_value=500)
+        approval = "a" * 64
+        for parent, expiry in (("committed-" + ATTEMPT, "800"), ("none", "500"), ("none", "861")):
+            with self.assertRaisesRegex(ValueError, "stale"):
+                trial.main(["signed-start", *self.args, parent, expiry, approval])
+        self.assertFalse(self.receipt.exists() or self.commands)
+        self.health.append(b"active")
+        self.wait = self.expire
+        trial.main(["signed-start", *self.args, "none", "800", approval])
+        trial.watch(ATTEMPT)
+        self.assertEqual(trial.read_receipt()["phase"], "reverted")
+        self.assertEqual(trial.paths(), (self.old, self.old))
+        with self.assertRaisesRegex(ValueError, "stale"):
+            trial.main(["signed-start", *self.args, "none", "800", approval])
+
+    def test_signed_trial_rolls_back_without_a_usable_confirmation_socket(self):
+        self.mock(trial.time, "time", return_value=500)
+        self.health.append(b"active")
+        self.mock(trial, "DEPLOY_SOCKET", Path(self.old) / "missing")
+        trial.main(["signed-start", *self.args, "none", "800", "a" * 64])
+        trial.watch(ATTEMPT)
+        self.assertEqual(trial.read_receipt()["phase"], "reverted")
+        self.assertEqual(self.actions, [("test", self.new), ("test", self.old)])
+
+    def test_unpaired_legacy_worker_command_cannot_start_after_pairing(self):
+        trial.directory(trial.STATE)
+        (trial.STATE / "mac.der").touch()
+        with self.assertRaisesRegex(ValueError, "signed Mac"):
+            trial.main(["start", *self.args])
+        self.assertFalse(self.receipt.exists() or self.commands)
 
     def test_detached_trial_then_boot_once_after_fresh_confirmation(self):
         row = self.run_trial()

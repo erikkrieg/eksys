@@ -6,9 +6,10 @@ import json
 import shlex
 
 
-def ssh(command: str) -> str:
+def ssh(command: str, *, tty: bool = True) -> str:
+    terminal = "-tt" if tty else "-T"
     return (
-        "ssh -F /dev/null -tt -p 2222 -i /run/client -o IdentitiesOnly=yes "
+        f"ssh -F /dev/null {terminal} -p 2222 -i /run/client -o IdentitiesOnly=yes "
         "-o StrictHostKeyChecking=yes -o UserKnownHostsFile=/run/known "
         "-o GlobalKnownHostsFile=/dev/null -o BatchMode=yes "
         # Keep OpenSSH from reading the VM driver's serial control channel.
@@ -44,7 +45,7 @@ server.succeed(
     "install -m 0600 -o operator /run/client.pub /home/operator/.ssh/authorized_keys",
     "echo '[127.0.0.1]:2222' $(cat /etc/ssh/ssh_host_ed25519_key.pub) > /run/known",
 )
-server.succeed(ssh("test $(id -un) = operator && sudo -kn true"))
+server.succeed(ssh("test $(id -un) = operator"))
 
 
 def check_links(live: str, boot: str) -> None:
@@ -53,7 +54,7 @@ def check_links(live: str, boot: str) -> None:
     server.succeed(f"grep -m1 ' init=' /boot/grub/grub.cfg | grep -F ' init={boot}/init '")
 
 
-def phase(attempt: str, expected: str) -> dict:
+def phase(attempt: str, expected: str, old: str = a, new: str = b) -> dict:
     server.wait_until_succeeds(
         f"grep -q {attempt} {receipt} && "
         f"grep -Eq '\"phase\": *\"({expected}|review|committed|reverted)\"' {receipt}",
@@ -61,21 +62,22 @@ def phase(attempt: str, expected: str) -> dict:
     )
     row = json.loads(server.succeed(f"cat {receipt}"))
     assert row["phase"] == expected and row["attempt"] == attempt, row
-    assert (row["host"], row["old"], row["new"]) == ("server", a, b), row
+    assert (row["host"], row["old"], row["new"]) == ("server", old, new), row
     assert (row["revision"], row["identity"]) == (revision, identity), row
-    assert row["key"] == server.succeed(f"sha256sum {key}").split()[0]
-    if expected in ("waiting", "committed"):
-        fingerprint = server.succeed(f"ssh-keygen -lf {public_key} -E sha256").split()[1]
-        assert row["fingerprint"] == fingerprint
+    if row["kind"] == "first":
+        assert row["key"] == server.succeed(f"sha256sum {key}").split()[0]
+        if expected in ("waiting", "committed"):
+            fingerprint = server.succeed(f"ssh-keygen -lf {public_key} -E sha256").split()[1]
+            assert row["fingerprint"] == fingerprint
     server.succeed(f"test $(stat -c %U:%G:%a {receipt}) = root:wheel:640")
     if expected == "waiting":
-        check_links(b, a)
+        check_links(new, old)
         assert server.succeed(f"sha256sum {worker}").split()[0] == approved
         server.succeed(f"test $(stat -c %U:%a {worker}) = root:444")
-        for name, target in (("old", a), ("new", b), ("worker", worker)):
+        for name, target in (("old", old), ("new", new), ("worker", worker)):
             server.succeed(f"test $(realpath {roots}/{attempt}-{name}) = {target}")
     else:
-        target = a if expected == "reverted" else b
+        target = old if expected == "reverted" else new
         check_links(target, target)
         server.wait_until_succeeds(f'test -z "$(ls -A {roots})"', timeout=dt.timedelta(seconds=15))
     return row
@@ -87,7 +89,7 @@ def helper(attempt: str, fingerprint: str = approved) -> str:
 
 def start(number: int) -> str:
     attempt = hashlib.sha256(f"{number:064x}".encode("ascii")).hexdigest()
-    command = f"{helper(attempt)} && echo handed-off && sleep 180"
+    command = f"sudo -kn true && {helper(attempt)} && echo handed-off && sleep 180"
     # A genuine SSH client stays attached across the handoff. Restarting the
     # proxy must break the connection and leave the trial running under PID 1.
     status, output = server.execute(ssh(command), timeout=None)

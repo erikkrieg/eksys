@@ -26,8 +26,8 @@ FILES = (
     "scripts/fleet_seed.py", "scripts/fleet_deploy.py", "scripts/fleet_transport.py", "flake.lock",
 )
 ARGUMENT = re.compile(r"main|(?:seed-)?[0-9a-f]{64}")
-TERMINAL = ("apply", "confirm")
-ACTIONS = ("status", "seed", "prepare", "proof", "finish", "cancel", "reconcile", *TERMINAL)
+SIGNED = ("stage", "apply", "confirm")
+ACTIONS = ("status", "seed", "prepare", "pair", "finish", "cancel", "reconcile", *SIGNED)
 
 # Repeat the identity check on every connection, including before extracting
 # the archive. The directory is created once, exclusively, by the first call.
@@ -85,13 +85,13 @@ def helper(host):
         if action == "seed":
             if not isinstance(data, bytes) or not data:
                 raise ValueError("A seed requires a binary snapshot.")
-        elif action == "proof":
-            if not isinstance(data, bytes) or not re.fullmatch(rb"[0-9a-f]{64}", data):
-                raise ValueError("A proof requires the exact challenge on standard input.")
+        elif action in SIGNED:
+            if not isinstance(data, bytes) or not 0 < len(data) <= 4096:
+                raise ValueError("Expected a signed request on standard input.")
         elif data is not None:
-            raise ValueError("Only seed and proof accept binary data.")
-        if tty is not (action in TERMINAL) or (tty and not os.isatty(0)):
-            raise ValueError("Only apply and confirm require an attended terminal.")
+            raise ValueError("Unexpected deployment input.")
+        if tty is not (action == "pair") or (tty and not os.isatty(0)):
+            raise ValueError("Only initial pairing requires an attended server terminal.")
         invocation = shlex.join(["bash", "./scripts/nix.sh", "deploy-remote", action, host, *args])
         # SSH keepalives catch lost connections even during a long build or attended sudo.
         timeout = None if tty or action in ("prepare", "finish", "reconcile") else 120
