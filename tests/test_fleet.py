@@ -17,7 +17,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-from scripts import fleet, fleet_seed
+from scripts import fleet, fleet_plan, fleet_seed
 
 
 FIRST = "a" * 64
@@ -343,6 +343,54 @@ echo "$1 $2" >> "$HOME/events"
     def select(self):
         self.run_fleet("select", FIRST, json.dumps(client()).encode())
         return json.loads(self.pin.read_bytes())
+
+    def flake_response(self, command, edit):
+        """Change just one field of the installed Nix's JSON response."""
+        check_output = subprocess.check_output
+
+        def run(args, **kwargs):
+            output = check_output(args, **kwargs)
+            if args[3:5] == ["flake", command]:
+                response = json.loads(output)
+                edit(response)
+                return json.dumps(response).encode()
+            return output
+
+        return patch.object(subprocess, "check_output", side_effect=run)
+
+    def test_first_deploy_agrees_across_nix_metadata_formats(self):
+        raw = fleet.server_source(server_bundle(), "node")
+        pin = {"revision": FIRST, "sha256": hashlib.sha256(raw).hexdigest()}
+        with redirect_stdout(io.StringIO()):
+            standard, _, _ = fleet_plan.evaluate("node", pin, raw)
+            with self.flake_response("metadata", lambda data: data["locked"].pop("narHash", None)):
+                lazy, _, _ = fleet_plan.evaluate("node", pin, raw)
+        self.assertRegex(standard["source"], r"^sha256-")
+        self.assertEqual(lazy, standard)
+        self.assertFalse(self.target.exists() or self.events.exists())
+
+    def test_missing_metadata_hash_cannot_hide_a_changed_snapshot(self):
+        def tamper(data):
+            data["locked"].pop("narHash", None)
+            # The path: reference points to the prefetched directory on disk.
+            frozen = Path(data["original"]["path"])
+            self.assertTrue(frozen.is_relative_to(self.root))
+            (frozen / "example").chmod(0o600)
+            (frozen / "example").write_text("changed")
+
+        with self.flake_response("metadata", tamper), self.assertRaisesRegex(ValueError, "source snapshot"):
+            self.select()
+        self.assertFalse(self.pin.exists() or self.target.exists() or self.events.exists())
+
+    def test_conflicting_hash_or_missing_prefetch_hash_stops_before_selection(self):
+        for command, edit in (
+            ("metadata", lambda data: data["locked"].update(narHash="sha256-wrong")),
+            ("prefetch", lambda data: data.pop("hash")),
+        ):
+            with self.subTest(command=command), self.flake_response(command, edit), \
+                    self.assertRaisesRegex(ValueError, "source snapshot|prefetch"):
+                self.select()
+            self.assertFalse(self.pin.exists() or self.target.exists() or self.events.exists())
 
     def test_check_cannot_select_or_activate_a_target(self):
         message = self.run_fleet("check", data=json.dumps(client()).encode())

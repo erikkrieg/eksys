@@ -337,10 +337,18 @@ def prepare(name, raw, temp, cache, env, *, bootstrap=False):
     # Metadata alone can report a lazy Git tree that isn't materialized.
     source_info = json.loads(subprocess.check_output(
         [*nix, "flake", "prefetch", "--json", root], env=env))
+    expected = source_info.get("hash")
+    require(isinstance(expected, str) and expected.startswith("sha256-"),
+            "Nix flake prefetch did not return a SHA-256 source hash.")
     frozen = store / source_info["storePath"].lstrip("/")
     metadata = json.loads(subprocess.check_output(
         [*nix, "flake", "metadata", "--no-update-lock-file", "--json", f"path:{frozen}"], env=env))
-    require(metadata["locked"]["narHash"] == source_info["hash"], "Inconsistent source snapshot.")
+    # Lazy flake metadata can omit locked.narHash for a path input. Verify
+    # the actual snapshot against prefetch and any hash reported in metadata.
+    source_hash = subprocess.check_output(
+        [*nix, "hash", "path", "--type", "sha256", "--sri", str(frozen)], env=env, text=True).strip()
+    require(source_hash == expected and metadata["locked"].get("narHash", expected) == expected,
+            "Inconsistent source snapshot. The frozen files or Nix metadata differ from prefetch.")
     locks = metadata["locks"]
     inputs = locks["nodes"][locks["root"]].get("inputs", {})
     if mac:
@@ -369,7 +377,7 @@ def prepare(name, raw, temp, cache, env, *, bootstrap=False):
     build = ["nix", "--store", "daemon", "build", "--eval-store", str(store), "--builders", "",
              "--no-link", "--print-out-paths", *options, installable]
     return build, {
-        "source": metadata["locked"]["narHash"],
+        "source": source_hash,
         "publicRevision": locked.get("dirtyRev") or locked.get("rev"),
         "lock": hashlib.sha256((frozen / "flake.lock").read_bytes()).hexdigest(),
         **drv,

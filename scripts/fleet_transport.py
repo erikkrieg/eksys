@@ -73,7 +73,8 @@ def helper(host):
     directory = "/tmp/eksys-deploy-" + secrets.token_hex(16)
 
     def run(body, *, data=None, tty=False, timeout=30):
-        command = shlex.join(["bash", "-ceu", IDENTITY + body, "deploy", host, directory])
+        # SSH can make a noninteractive Bash source /etc/bashrc, which assumes nounset is off.
+        command = shlex.join(["bash", "--norc", "-ceu", IDENTITY + body, "deploy", host, directory])
         argv = fleet_keys.ssh_command(host, command, stdin=data is not None, tty=tty)
         return fleet_keys.run_ssh(argv, fleet_keys.ssh_environment(), data=data, tty=tty, timeout=timeout)
 

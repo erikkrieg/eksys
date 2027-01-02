@@ -48,6 +48,7 @@ class TransportTests(unittest.TestCase):
         (self.repo / "scripts/private.json").write_bytes(SEED)
         self.marker = self.temp / "NIXOS"
         self.marker.touch()
+        self.remote_stderr = bytearray()
         self.hostname = HOST
         self.login = pwd.getpwuid(os.getuid()).pw_name
         self.uid = "1000"
@@ -67,18 +68,29 @@ class TransportTests(unittest.TestCase):
         guard, nonroot, command = argv[-1].split(" && ", 2)
         guard = guard.replace("$(id -un)", self.login)
         nonroot = nonroot.replace("$(id -u)", self.uid)
-        command = shlex.split(command)
-        self.assertEqual(command[:2], ["bash", "-ceu"])
-        self.assertEqual(command[3:5], ["deploy", HOST])
-        self.assertRegex(command[5], r"^/tmp/eksys-deploy-[0-9a-f]{32}$")
-        self.directory = self.temp / Path(command[5]).name
-        command[5] = str(self.directory)
-        command[2] = command[2].replace("/etc/NIXOS", "NIXOS").replace("$(hostname -s)", self.hostname)
+        *launcher, script, name, host, directory = shlex.split(command)
+        self.assertEqual(launcher[0], "bash")
+        self.assertEqual(launcher[-1], "-ceu")
+        self.assertEqual([name, host], ["deploy", HOST])
+        self.assertRegex(directory, r"^/tmp/eksys-deploy-[0-9a-f]{32}$")
+        self.directory = self.temp / Path(directory).name
+        script = script.replace("/etc/NIXOS", "NIXOS").replace("$(hostname -s)", self.hostname)
         if DARWIN:
-            command[2] = command[2].replace("stat -c %a --", "stat -f %Lp")
-        shell = " && ".join([guard, nonroot, shlex.join(command)])
-        return RUN_SHELL(["bash", "-ceu", shell], cwd=self.temp, input=opts["input"] or b"",
-                         capture_output=True, check=True)
+            script = script.replace("stat -c %a --", "stat -f %Lp")
+        # Bash detects an SSH command from SSH_CLIENT at the first shell level.
+        invocation = shlex.join([*launcher, script, name, host, str(self.directory)])
+        shell = f"{guard} && {nonroot} && SHLVL=0 SSH_CLIENT='100.64.0.9 1234 22' {invocation}"
+        result = RUN_SHELL(["bash", "--norc", "-ceu", shell], cwd=self.temp, input=opts["input"] or b"",
+                           env={"PATH": os.environ["PATH"], "HOME": str(self.temp)},
+                           capture_output=True, check=True)
+        self.remote_stderr.extend(result.stderr)
+        return result
+
+    def test_remote_bash_skips_startup_files_under_nounset(self):
+        (self.temp / ".bashrc").write_text('echo "$__ETC_BASHRC_SOURCED" >&2\n')
+        with transport.helper(HOST) as remote:
+            self.assertEqual(remote("status"), b"deploy-remote\nstatus\nalpha\n")
+        self.assertEqual(self.remote_stderr, b"")
 
     def test_public_allowlist_and_separate_seed_and_terminal_streams(self):
         with patch.dict(os.environ, GH_TOKEN="private-token"), patch.object(os, "isatty", return_value=True):
