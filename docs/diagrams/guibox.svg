@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="314" viewBox="0 0 800 314" role="img" aria-labelledby="title desc">
+  <title id="title">Opening a text file from Finder or Rex</title>
+  <desc id="desc">A double-click in Finder or a Command-click in Rex sends the text file to the macOS default handler, Open in Editor. It calls rex run to open the file in a Rex tab using the configured editor, falling back to nvim.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
+    .heading { font-size: 18px; font-weight: 600; }
+    .caption { font-size: 15px; }
+    .code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+    path, rect, circle, ellipse, line, polyline, polygon { stroke-linecap: round; stroke-linejoin: round; }
+    .strong { stroke-width: 2.1; }
+    .arrow { stroke-width: 1.7; marker-end: url(#tip); }
+    .blue-arrow { stroke-width: 1.7; marker-end: url(#blue-tip); }
+    .blue-line { stroke-width: 1.7; }
+    .paper { fill: #ffffff; }
+    text { fill: #1c2633; }
+    .caption { fill: #4d5b6a; }
+    .face { fill: #ffffff; stroke: #758493; }
+    .side { fill: #edf2f7; stroke: #758493; }
+    .accent { fill: #d5eaff; stroke: #347cc8; }
+    .arrow, .tip, .edge { fill: none; stroke: #758493; }
+    .blue-arrow, .blue-line, .blue-tip, .strong { fill: none; stroke: #347cc8; }
+    .detail { fill: none; stroke: #c8d2dd; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; }
+      text { fill: #edf3fa; }
+      .caption { fill: #b6c3d2; }
+      .face { fill: #0d1117; stroke: #93a3b7; }
+      .side { fill: #1d2735; stroke: #93a3b7; }
+      .accent { fill: #173656; stroke: #74b9ff; }
+      .arrow, .tip, .edge { fill: none; stroke: #93a3b7; }
+      .blue-arrow, .blue-line, .blue-tip, .strong { fill: none; stroke: #74b9ff; }
+      .detail { fill: none; stroke: #3c4a5d; }
+    }
+  </style>
+  <defs>
+    <marker id="tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <marker id="blue-tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="blue-tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <g id="terminal" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40" />
+      <path class="strong" d="M26 39L32 44L26 49M39 49H51" />
+      <path class="detail" d="M26 59H104M26 67H83M26 75H53" />
+    </g>
+    <g id="editor" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137M40 28V85M22 38H33M22 47H33M22 56H33M22 65H33" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40M49 38H78M58 48H89M58 58H72M49 68H68" />
+      <path class="strong" d="M84 38H109M96 48H121M79 58H105M49 77H62" />
+    </g>
+    <g id="folder" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137M48 28V85M23 38H38M23 48H38M23 58H38M23 68H38" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40" />
+      <path class="side" d="M57 42H68L71 45H85V63H57Z" />
+      <path class="face" d="M57 49H87L85 63H57Z" />
+      <path class="accent" d="M99 37H113L121 45V63H99Z" />
+      <path class="blue-line" d="M113 37V45H121M104 51H116M104 56H112M97 69H123" />
+      <path class="detail" d="M58 69H84" />
+    </g>
+    <g id="document" stroke-width="1.35" transform="matrix(1 .11 -.19 .96 13 -6)">
+      <path class="side" d="M51 10H99L116 27V91H51Z" />
+      <path class="face" d="M48 7H96L113 24V88H48Z" />
+      <path class="side" d="M96 7V24H113Z" />
+      <path class="strong" d="M58 23H83M58 34H101" />
+      <path class="detail" d="M58 44H102M58 54H102M58 64H92M58 74H77" />
+    </g>
+  </defs>
+  <rect class="paper" width="800" height="314" rx="14"/>
+  <g id="finder">
+    <use xlink:href="#folder" transform="translate(42 10)" />
+    <g transform="translate(157 68) scale(.92)">
+      <path class="blue-line" d="M5 -4L10 -9M8 1L14 0M-6 4L-11 7" />
+      <path class="face" stroke-width="1.6" d="M0 0L3 24L9 17L16 28L21 25L14 14L23 12Z" />
+    </g>
+    <text class="heading" x="121" y="134">Double-click in Finder</text>
+  </g>
+  <g id="rex">
+    <use xlink:href="#terminal" transform="translate(42 164)" />
+    <path class="blue-line" d="M106 210L143 213" />
+    <path class="face" stroke-width="1.6" d="M144 211L147 235L153 228L160 239L165 236L158 225L167 223Z" />
+    <g id="command-key" transform="translate(44 224)">
+      <rect class="side" x="1" y="3" width="38" height="35" rx="7" />
+      <rect class="face" width="38" height="35" rx="7" />
+      <path class="blue-line" d="M14 12H24V23H14ZM14 12H10.5A3.5 3.5 0 1 1 14 8.5ZM24 12V8.5A3.5 3.5 0 1 1 27.5 12ZM24 23H27.5A3.5 3.5 0 1 1 24 26.5ZM14 23V26.5A3.5 3.5 0 1 1 10.5 23Z" />
+    </g>
+    <text class="heading" x="121" y="288">Cmd-click in Rex</text>
+  </g>
+  <g id="text-handler">
+    <path class="blue-line" d="M197 58H236Q248 58 248 70V200Q248 212 236 212H197" />
+    <path class="blue-arrow" d="M248 135H314" />
+    <use xlink:href="#document" transform="translate(276 80) scale(1.15)" />
+    <g transform="translate(379 170) rotate(-47)" stroke-width="1.4">
+      <path class="face" d="M0 0L14 -7H83Q87 -7 87 -3V3Q87 7 83 7H14Z" />
+      <path class="accent" d="M14 -7H72V7H14Z" />
+      <path class="edge" d="M78 -7V7" />
+      <path class="blue-line" d="M17 2H69M2 0H6" />
+    </g>
+    <text class="heading" x="383" y="218">Open in Editor</text>
+    <text class="caption" x="383" y="242">macOS text file handler</text>
+  </g>
+  <g id="new-tab">
+    <path class="arrow" d="M459 135H581" />
+    <text class="code" x="520" y="121">rex run</text>
+    <use xlink:href="#editor" transform="translate(581 76) scale(1.17)" />
+    <text class="heading" x="674" y="218">New Rex tab</text>
+    <text class="caption" x="674" y="242">Runs $EDITOR or nvim</text>
+  </g>
+</svg>

@@ -196,26 +196,6 @@
         "url": "ssh://git@github.com/nvidia-lpu/lpu-dev-vm"
       }
     },
-    "disko": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796026689,
-        "narHash": "sha256-D95UsazXHYGv3cCKoiKAdkWttY+IewbtrCy1IB/b7rQ=",
-        "owner": "nix-community",
-        "repo": "disko",
-        "rev": "b4b178f363e2e301a6137d734414b1c0182690aa",
-        "type": "github"
-      },
-      "original": {
-        "owner": "nix-community",
-        "repo": "disko",
-        "type": "github"
-      }
-    },
     "dojo-src": {
       "flake": false,
       "locked": {
@@ -348,6 +328,18 @@
         "type": "github"
       }
     },
+    "fleet-client": {
+      "flake": false,
+      "locked": {
+        "path": "./client",
+        "type": "path"
+      },
+      "original": {
+        "path": "./client",
+        "type": "path"
+      },
+      "parent": []
+    },
     "fleet-src": {
       "flake": false,
       "locked": {
@@ -416,11 +408,11 @@
         "systems": "systems_2"
       },
       "locked": {
-        "lastModified": 1797653937,
-        "narHash": "sha256-DFrzd4zmHAKZEmyfU9WvITiTsKpDEOF/4BpyVh7NdXU=",
+        "lastModified": 1798005831,
+        "narHash": "sha256-gaPLc/7SJkIJR/NrV0jOzdv34BibU25ZNK+mPVDHaYA=",
         "owner": "numtide",
         "repo": "llm-agents.nix",
-        "rev": "ebed32c554cdd127f987a47be2534f8448daf195",
+        "rev": "a7cc4e451d4494c02eb2e1e544a9f6458723e25f",
         "type": "github"
       },
       "original": {
@@ -595,11 +587,11 @@
     },
     "nixpkgs_3": {
       "locked": {
-        "lastModified": 1796459985,
-        "narHash": "sha256-AZFmkgxVzf8pAhn1IBXYyU2NJbHI5o0zg+6ptEIfHbA=",
+        "lastModified": 1797493581,
+        "narHash": "sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "81aaf405385a4a2b475fa9983647adf5e057f87b",
+        "rev": "1e69be93f90631933f1b6cb823bc985c152d2575",
         "type": "github"
       },
       "original": {
@@ -726,8 +718,8 @@
       "inputs": {
         "darwin": "darwin",
         "determinate": "determinate",
-        "disko": "disko",
         "envim": "envim",
+        "fleet-client": "fleet-client",
         "home-manager": "home-manager",
         "llm-agents": "llm-agents",
         "lpu-pkgs": "lpu-pkgs",

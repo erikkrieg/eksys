@@ -1,10 +1,7 @@
-{ config, pkgs, modulesPath, ... }: {
-  imports = [
-    (modulesPath + "/installer/cd-dvd/installation-cd-minimal.nix")
-  ];
-
-  boot.loader.systemd-boot.enable = true;
-  boot.loader.efi.canTouchEfiVariables = true;
+{ pkgs, ... }:
+{
+  imports = [ ./minimal.nix ];
+  isoImage.edition = "trouble";
 
   environment.systemPackages = with pkgs; [
     # Basic utilities
@@ -38,16 +35,5 @@
     e2fsprogs
   ];
 
-  # SSH configuration
-  services.openssh = {
-    enable = true;
-    settings.PermitRootLogin = "yes"; # For recovery purposes
-  };
-
-  users.users.root.openssh.authorizedKeys.keys = [
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOjh1wU4Pqef3+Buo/nFgsdQlbLaRAiz7L6tX+n3fJ74 ek@eksys"
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBxcsEfj6Tnq8qJt3WFLYM4EwBYWwL4mr458vNVqDn1W ek@june"
-  ];
-
-  boot.supportedFilesystems = [ "btrfs" "reiserfs" "vfat" "f2fs" "xfs" "ntfs" "cifs" ];
+  boot.supportedFilesystems = [ "btrfs" "vfat" "f2fs" "xfs" "ntfs" "cifs" ];
 }

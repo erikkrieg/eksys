@@ -78,8 +78,19 @@ in
     user = "ek";
     traits = [ "devbox" "guibox" "vpn-peer" ];
     modules = [
-      ./eksys
-      { environment.systemPackages = [ inputs.myr-apps.packages.aarch64-darwin.myr-todo ]; }
+      (import ./eksys {
+        client = builtins.fromJSON (builtins.readFile "${inputs.fleet-client}/client.json");
+        # Set false to keep SSH and Rex connections without offloading builds.
+        enableBuilder = true;
+      })
+      {
+        environment.systemPackages = [ inputs.myr-apps.packages.aarch64-darwin.myr-todo ];
+        # Retain the minimum version checked by the former fleet Mac profile.
+        assertions = [{
+          assertion = nixpkgs.lib.versionAtLeast llm-agents.packages.aarch64-darwin.codex.version "0.180.0";
+          message = "The personal Mac requires Codex 0.180.0 or newer.";
+        }];
+      }
     ];
   };
 

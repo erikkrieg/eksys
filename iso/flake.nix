@@ -1,6 +1,6 @@
 {
   description = "Minimal NixOS installation media";
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixos-23.05";
+  inputs.nixpkgs.url = "github:nixos/nixpkgs/release-26.11";
   outputs = { self, nixpkgs }: {
     nixosConfigurations = {
       minimal = nixpkgs.lib.nixosSystem {

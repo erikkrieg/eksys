@@ -5,9 +5,12 @@
     nixpkgs.url = "github:nixos/nixpkgs/release-26.11";
     unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
 
-    # Used to partition and format disks on NixOS
-    disko.url = "github:nix-community/disko";
-    disko.inputs.nixpkgs.follows = "nixpkgs";
+    # Data only. The personal Mac can override this empty directory at build
+    # time without recording private data or a remote reference in this lock.
+    fleet-client = {
+      url = "path:./client";
+      flake = false;
+    };
 
     # Configure software in home directory.
     home-manager.url = "github:nix-community/home-manager/release-26.11";
@@ -39,7 +42,7 @@
 
   };
 
-  outputs = inputs@{ nixpkgs, unstable, darwin, disko, home-manager, envim, llm-agents, lpu-pkgs, rex, ... }: {
+  outputs = inputs@{ nixpkgs, unstable, darwin, home-manager, envim, llm-agents, lpu-pkgs, rex, ... }: {
     # Export the locked standalone home-manager CLI for the single x86_64-linux host.
     packages.x86_64-linux.home-manager = home-manager.packages.x86_64-linux.home-manager;
 
@@ -47,13 +50,6 @@
     darwinConfigurations = (
       import ./hosts/darwin {
         inherit inputs nixpkgs unstable darwin home-manager envim llm-agents lpu-pkgs;
-      }
-    );
-
-    # Imports configurations for all NixOS hosts.
-    nixosConfigurations = (
-      import ./hosts/nixos {
-        inherit inputs nixpkgs unstable disko home-manager envim llm-agents;
       }
     );
 

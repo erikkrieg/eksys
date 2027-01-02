@@ -1,87 +1,53 @@
-# NixOS Hosts
+# NixOS provisioning
 
-## Installing NixOS to a new host
+The public checkout provides [console installation media](../../iso/README.md)
+and an optional [Disko layout](disks.nix). Machine definitions, disk IDs
+and login keys belong in the target's configuration.
 
-Replace some steps described in the [NixOS install manual](https://nixos.org/manual/nixos/stable/index.html#sec-installation-manual) with the following alternatives:
+## Choose a starting point
 
-- [Partitioning and formatting with Disko](#partitioning-and-formatting-with-disko)
-- [Generate NixOS config](#generate-nixos-config)
+**`just deploy NAME` starts after NixOS is installed.** The current
+[installer](../../iso/README.md) uses the console. Automated installation
+from a provisioning USB remains a proposal.
 
-These steps simplify configuring disk(s) and allow for a declarative approach instead of imperative terminal commands for creating partitions, logical volumes and file systems.
+![New PCs need a console installation from USB. After NixOS boots, verify SSH and sudo before enrolling. Existing NixOS hosts skip the installation steps.](../../docs/diagrams/nixos-provisioning.svg)
 
-### Partitioning and formatting with Disko
+| Task | Use |
+| --- | --- |
+| Inspect a machine or install locally | The `minimal` ISO |
+| Recover a filesystem or inspect hardware | The `trouble` ISO |
+| Prepare a new single-disk UEFI machine | A reviewed host configuration with Disko and an explicit disk |
+| Update an existing system | Its selected host configuration. Skip partitioning. |
 
-Instead of using `parted`, like described [in the manual](https://nixos.org/manual/nixos/stable/index.html#sec-installation-manual-partitioning), use [disko](https://github.com/nix-community/disko) for creating partitions.
+## Review the optional layout
 
-Using disko configuration:
+[disks.nix](disks.nix) is a module factory. It requires one explicit device
+under `/dev/`. It cannot verify that you selected the right physical disk.
 
-```sh
-cd /tmp
-curl https://raw.githubusercontent.com/erikkrieg/eksys/main/hosts/nixos/disks.nix -o disks.nix
-sudo nix run github:nix-community/disko -- --mode disko disks.nix --arg disks '[ "/dev/sda" ]'
-```
+| Allocation | Purpose |
+| --- | --- |
+| 512M | FAT boot partition mounted at `/boot` |
+| 40G | ext4 root filesystem |
+| 32G | Swap with a fresh random encryption key, unsuitable for hibernation |
+| 40G | ext4 `/nix` with `noatime` |
+| Remaining space | ext4 `/home` |
 
-Verify file system was formatted and mounted properly:
-
-```sh
-mount | grep /mnt
-```
-
-Verify logical volumes were created:
-
-```sh
-lvdisplay
-```
-
-### Generate NixOS config
-
-Creating the file systems with Disko changes how the NixOS configurations are generated. [Read Disko guide for more details](https://github.com/nix-community/disko/blob/master/docs/quickstart.md#step-6-complete-the--nixos-installation).
+Inspect the layout from the repository root with a fictitious device.
+This command evaluates Nix data without opening a disk.
 
 ```sh
-nixos-generate-config --no-filesystems --root /mnt
-mv /tmp/disks.nix /mnt/etc/nixos
+nix-instantiate --eval --strict --json --expr '
+  (import ./hosts/nixos/disks.nix {
+    disks = [ "/dev/disk/by-id/example-only" ];
+  }).disko.devices'
 ```
 
-Import `disks.nix` into `/mnt/etc/nixos/configurations.nix` like so:
+## Before any disk changes
 
-```nix
-imports =
- [ # Include the results of the hardware scan.
-   ./hardware-configuration.nix
-   "${builtins.fetchTarball "https://github.com/nix-community/disko/archive/master.tar.gz"}/module.nix"
- ];
- disko.devices = pkgs.callPackage ./disks.nix {
-   disks = [ "/dev/<disk-name>" ]; # replace this with your disk name i.e. /dev/nvme0n1
- };
-```
+- [ ] Verify backups and a working physical or KVM console.
+- [ ] In the live session, compare `lsblk -o NAME,SIZE,MODEL,SERIAL,MOUNTPOINTS` with `/dev/disk/by-id/`. Identify the installer USB separately.
+- [ ] Review partition sizes, UEFI support and existing volumes named `pool`. Applying the layout can erase the selected disk.
+- [ ] Check compatibility with your pinned Disko module. The example uses Disko's legacy `table` format.
+- [ ] Supply the machine's own boot settings, hardware configuration and administrator access before installing.
 
-### Complete install
-
-```sh
-nixos-install
-reboot
-```
-
-## Remote NixOS installs
-
-Simplify the manual install by doing it remotely with [nixos-anywhere](https://github.com/numtide/nixos-anywhere).
-
-1. Boot from LiveCD
-2. Change to root: `sudo -i`
-3. Set `passwd` for root user (required for SSH)
-4. Perform the following steps from an existing Intel NixOS host
-
-Then install nixos over SSH with nixos-anywhere:
-
-```sh
-nix run github:numtide/nixos-anywhere -- \
-  root@x.x.x.x \
-  --flake .#new_host \
-  --debug
-```
-
-Update `new_host` output to use `mkHost` and use desired traits. Once configs are changed, changes can be applied from build machine like so:
-
-```sh
-nixos-rebuild switch --flake .#new_host --target-host root@x.x.x.x
-```
+[Installation media](../../iso/README.md) · [Repository overview](../../README.md)

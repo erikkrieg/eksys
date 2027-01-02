@@ -1,4 +1,6 @@
-{ disks ? [ "/dev/sda" ], ... }:
+# Opt in with one explicit disk. Importing the helper never picks a device.
+{ disks, ... }:
+assert builtins.length disks == 1 && builtins.match "/dev/.+" (builtins.head disks) != null;
 let
   part_boot = "512M";
   part_primary = "100%";
@@ -62,7 +64,6 @@ in
             content = {
               type = "swap";
               randomEncryption = true;
-              resumeDevice = true;
             };
           };
           nix = {

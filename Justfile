@@ -7,9 +7,22 @@ set positional-arguments
 list:
   @just -l
 
-# Create GitHub SSH keys using web login flow.
+# Set up the interactive GitHub login on a workstation.
 auth-git:
+  @if test -f /etc/NIXOS; then echo "Keep personal GitHub credentials off the fleet. Use fleet-key on your Mac." >&2; exit 1; fi
   gh auth login -p ssh -w
+
+# Provision or update a NixOS server from the Mac, or update it locally once enrolled
+deploy HOST REV="main":
+  @bash ./scripts/nix.sh deploy "$1" "$2"
+
+# Stage a reviewed first revision on a server from the Mac, without activating it
+fleet-seed HOST REV:
+  @bash ./scripts/nix.sh fleet-seed "$1" "$2"
+
+# Inspect, register or revoke a read-only server deploy key from the admin Mac
+fleet-key ACTION HOST FINGERPRINT="":
+  @bash ./scripts/nix.sh fleet-key "$1" "$2" "$3"
 
 # Check out the remote's default branch (the current release) and pull it
 fetch:
@@ -22,13 +35,17 @@ fetch:
 rebuild:
   bash ./scripts/nix.sh rebuild
 
-# Rebuild system with specific target name
-rebuild-target TARGET:
-  bash ./scripts/nix.sh rebuild "$1"
+# Evaluate a target without building, switching or remembering it
+check TARGET REV="":
+  @bash ./scripts/nix.sh check "$1" "$2"
 
-# Update one input, commit the lockfile, then rebuild
-update INPUT: && rebuild
-  bash ./scripts/nix.sh flake update "$1" --commit-lock-file
+# Rebuild and remember a target. Fleet targets accept a commit as the second argument.
+rebuild-target TARGET REV="":
+  @bash ./scripts/nix.sh rebuild "$1" "$2"
+
+# Update one public input and rebuild, or refresh the selected private fleet revision
+update INPUT REV="":
+  @bash ./scripts/nix.sh update "$1" "$2"
 
 # Update nvim and rebuild once
 update-nvim:
@@ -40,9 +57,9 @@ upgrade-apps:
   brew update
   brew upgrade
 
-# Test target selection and update/rebuild behavior, needs python3
+# Test target selection, client rendering, updates and activation with stand-ins
 test:
-  python3 -B -m unittest discover -s tests -p 'test_workflow.py' -v
+  @bash ./scripts/nix.sh test
 
 # Write ISO to USB device. Example: just flash results/iso/nixos... /dev/sdc
 flash ISO DEVICE:

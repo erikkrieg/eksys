@@ -8,7 +8,7 @@ if [ "$(uname -s)" != Darwin ]; then
 fi
 
 REPO="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
-[ "$#" -le 1 ] || { echo "Usage: $0 [TARGET]" >&2; exit 1; }
+[ "$#" -le 2 ] || { echo "Usage: $0 [TARGET [FLEET_REV]]" >&2; exit 1; }
 
 echo "Installing Nix..."
 if ! command -v nix &>/dev/null; then
@@ -29,4 +29,4 @@ else
 fi
 
 echo "First install tends to abort with error that includes manual remediation steps"
-exec bash "$REPO/scripts/nix.sh" rebuild "${1:-}"
+exec bash "$REPO/scripts/nix.sh" rebuild "${1:-}" "${2:-}"

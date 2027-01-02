@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="366" viewBox="0 0 800 366" role="img" aria-labelledby="title desc">
+  <title id="title">From the factory OS to the first fleet enrollment</title>
+  <desc id="desc">On a new machine, boot the minimal USB from a local or KVM console, verify backups and the physical disk, and install NixOS. After reboot, check the SSH host key and admin access. An already installed machine starts at those checks. The deploy command enrolls an opted-in host. It cannot partition a disk or install the operating system.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
+    .heading { font-size: 18px; font-weight: 600; }
+    .caption { font-size: 15px; }
+    .code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+    path, rect, circle, ellipse, line, polyline, polygon { stroke-linecap: round; stroke-linejoin: round; }
+    .strong { stroke-width: 2.1; }
+    .arrow { stroke-width: 1.7; marker-end: url(#tip); }
+    .blue-arrow { stroke-width: 1.7; marker-end: url(#blue-tip); }
+    .paper { fill: #ffffff; }
+    text { fill: #1c2633; }
+    .caption { fill: #4d5b6a; }
+    .green-text { fill: #11673d; }
+    .face { fill: #ffffff; stroke: #758493; }
+    .side { fill: #edf2f7; stroke: #758493; }
+    .accent { fill: #d5eaff; stroke: #347cc8; }
+    .orange-box { fill: #fff6ea; stroke: #e3a866; }
+    .green-box { fill: #effaf4; stroke: #8fcaaa; }
+    .neutral-box { fill: #f7f9fc; stroke: #c8d2dd; }
+    .arrow, .tip, .edge { fill: none; stroke: #758493; }
+    .blue-arrow, .blue-tip, .strong { fill: none; stroke: #347cc8; }
+    .detail { fill: none; stroke: #c8d2dd; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; }
+      text { fill: #edf3fa; }
+      .caption { fill: #b6c3d2; }
+      .green-text { fill: #80dba9; }
+      .face { fill: #0d1117; stroke: #93a3b7; }
+      .side { fill: #1d2735; stroke: #93a3b7; }
+      .accent { fill: #173656; stroke: #74b9ff; }
+      .orange-box { fill: #2c2118; stroke: #966331; }
+      .green-box { fill: #0f291e; stroke: #357653; }
+      .neutral-box { fill: #161e29; stroke: #3c4a5d; }
+      .arrow, .tip, .edge { fill: none; stroke: #93a3b7; }
+      .blue-arrow, .blue-tip, .strong { fill: none; stroke: #74b9ff; }
+      .detail { fill: none; stroke: #3c4a5d; }
+    }
+  </style>
+  <defs>
+    <marker id="tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <marker id="blue-tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="blue-tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <g id="pc" stroke-width="1.35">
+      <path class="side" d="M11 45L110 66V87L11 65Z M110 66L144 35V56L110 87Z" />
+      <path class="face" d="M11 45L45 15L144 35L110 66Z" />
+      <path class="detail" d="M24 40L46 21L129 38M18 46L107 65M38 33L49 23M44 34L55 24M50 35L61 25M56 36L67 26M62 37L73 27M68 38L79 28" />
+      <path class="face" d="M42 56L56 59V65L42 62Z M64 61L78 64V70L64 67Z" />
+      <circle class="accent" cx="24" cy="57" r="4.2" />
+      <path class="edge" d="M116 65V76M122 60V71M128 54V65M134 49V60M140 43V54" />
+      <path class="strong" d="M90 70L99 72" />
+    </g>
+    <g id="disk" stroke-width="1.4">
+      <path class="side" d="M11 58L104 80L147 29V40L104 91L11 69Z" />
+      <path class="face" d="M11 58L53 8L147 29L104 80Z" />
+      <path class="edge" d="M104 80V91M29 65L43 68M49 70L74 76" />
+      <g transform="matrix(1 .22 -.58 .68 78 43)">
+        <circle class="side" r="35" />
+        <circle class="face" r="28" />
+        <circle class="accent" r="10" />
+        <path class="strong" d="M35 27L17 8L15 17Z" />
+      </g>
+    </g>
+    <g id="usb" stroke-width="1.4" transform="matrix(1 .24 -.55 .68 29 16)">
+      <path class="side" d="M5 40H93L96 43H7Q2 43 2 38Z M93 1L96 5V43L93 40Z" />
+      <path class="side" d="M93 6H128V35H93Z M93 35H128V38H94Z" />
+      <path class="face" d="M8 0H93V40H8Q0 40 0 32V8Q0 0 8 0Z" />
+      <path class="accent" d="M75 0H93V40H75Z" />
+      <path class="detail" d="M8 10V30M102 6V35" />
+      <path class="face" d="M111 11H120V17H111Z M111 24H120V30H111Z" />
+      <path class="strong" d="M26 21H58M53 17L59 21L53 25M33 21L38 13H46M39 21L44 28H50" />
+      <circle class="accent" cx="25" cy="21" r="3.1" />
+      <circle class="accent" cx="46" cy="13" r="2.2" />
+      <path class="accent" d="M49 26H53V30H49Z" />
+    </g>
+  </defs>
+  <rect class="paper" width="800" height="366" rx="14"/>
+  <g id="new-computer">
+    <use xlink:href="#usb" transform="translate(53 11)" />
+    <text class="heading" x="132" y="126">Boot the minimal USB</text>
+    <text class="caption" x="132" y="150">Use the console or KVM.</text>
+    <text class="caption" x="132" y="171">The installer has SSH off.</text>
+    <path class="blue-arrow" d="M215 63H313" />
+    <use xlink:href="#disk" transform="translate(321 9)" />
+    <text class="heading" x="400" y="126">Verify the target disk</text>
+    <text class="caption" x="400" y="150">Check backups, model,</text>
+    <text class="caption" x="400" y="171">serial number and size.</text>
+    <path class="blue-arrow" d="M478 63H587" />
+    <use xlink:href="#pc" transform="translate(589 9)" />
+    <text class="heading" x="668" y="126">Install NixOS locally</text>
+    <text class="caption" x="668" y="150">Set up admin access and</text>
+    <text class="caption" x="668" y="171">reboot from the internal disk.</text>
+    <path class="blue-arrow" d="M668 185V195Q668 204 659 204H407Q398 204 398 213V231" />
+  </g>
+  <g id="existing-computer">
+    <rect class="neutral-box" x="16" y="246" width="227" height="101" rx="12" />
+    <text class="heading" x="129.5" y="276">Already on NixOS?</text>
+    <text class="body" x="129.5" y="304">Skip installation and</text>
+    <text class="body" x="129.5" y="326">keep the disk layout.</text>
+    <path class="arrow" d="M252 296H277" />
+  </g>
+  <g id="enrollment">
+    <rect class="orange-box" x="287" y="241" width="226" height="111" rx="12" />
+    <text class="heading" x="400" y="269">Verify access</text>
+    <text class="caption" x="400" y="292">Check the SSH host key,</text>
+    <text class="caption" x="400" y="313">a second login and sudo</text>
+    <text class="caption" x="400" y="334">with a password.</text>
+    <path class="blue-arrow" d="M522 296H548" />
+    <rect class="green-box" x="557" y="246" width="227" height="101" rx="12" />
+    <text class="code green-text" x="670.5" y="276">just deploy NAME</text>
+    <text class="body" x="670.5" y="304">Enroll an opted-in</text>
+    <text class="body" x="670.5" y="326">host from the Mac.</text>
+  </g>
+</svg>

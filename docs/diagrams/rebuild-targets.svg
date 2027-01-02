@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="374" viewBox="0 0 800 374" role="img" aria-labelledby="title desc">
+  <title id="title">What just b rebuilds in eksys</title>
+  <desc id="desc">The selected target decides which files to use. Work profiles and both personal Mac targets read the local checkout. Only fleet/eksys adds a saved client.json. A NixOS server reuses the saved private source for one machine.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
+    .heading { font-size: 18px; font-weight: 600; }
+    .caption { font-size: 15px; }
+    .code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+    .left { text-anchor: start; }
+    path, rect, circle, ellipse, line, polyline, polygon { stroke-linecap: round; stroke-linejoin: round; }
+    .strong { stroke-width: 2.1; }
+    .blue-arrow { stroke-width: 1.7; marker-end: url(#blue-tip); }
+    .paper { fill: #ffffff; }
+    text { fill: #1c2633; }
+    .caption { fill: #4d5b6a; }
+    .face { fill: #ffffff; stroke: #758493; }
+    .side { fill: #edf2f7; stroke: #758493; }
+    .accent { fill: #d5eaff; stroke: #347cc8; }
+    .blue-box { fill: #eef6ff; stroke: #8fbced; }
+    .neutral-box { fill: #f7f9fc; stroke: #c8d2dd; }
+    .edge { fill: none; stroke: #758493; }
+    .blue-arrow, .blue-tip, .strong { fill: none; stroke: #347cc8; }
+    .detail { fill: none; stroke: #c8d2dd; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; }
+      text { fill: #edf3fa; }
+      .caption { fill: #b6c3d2; }
+      .face { fill: #0d1117; stroke: #93a3b7; }
+      .side { fill: #1d2735; stroke: #93a3b7; }
+      .accent { fill: #173656; stroke: #74b9ff; }
+      .blue-box { fill: #112339; stroke: #356494; }
+      .neutral-box { fill: #161e29; stroke: #3c4a5d; }
+      .edge { fill: none; stroke: #93a3b7; }
+      .blue-arrow, .blue-tip, .strong { fill: none; stroke: #74b9ff; }
+      .detail { fill: none; stroke: #3c4a5d; }
+    }
+  </style>
+  <defs>
+    <marker id="blue-tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="blue-tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <g id="laptop" stroke-width="1.25">
+      <path class="side" d="M35 7L139 16Q143 16 143 21L139 77L33 66Z" />
+      <path class="face" d="M34 8L137 17Q141 17 141 21L137 76L27 66L30 12Q30 8 34 8Z" />
+      <path class="side" d="M8 74L119 86L137 76V79L119 89L10 77Z" />
+      <path class="face" d="M27 66L137 76L119 86L8 74Z" />
+      <path class="detail" d="M30 69L129 78M24 71L123 80M61 76L84 78L80 80L57 78Z" />
+      <path class="face" d="M36 14L136 23L133 70L33 61Z" />
+      <path class="detail" d="M36 22L136 31M68 25L65 64M42 32L58 33M41 40L57 41M40 48L55 49" />
+      <path class="accent" d="M74 32L127 37L126 49L73 44Z" />
+      <path class="strong" d="M78 38L80 41L84 36M90 39L117 42" />
+      <path class="detail" d="M74 51L116 55M73 57L104 60" />
+      <circle cx="41" cy="18" r="1" class="side" />
+      <circle cx="46" cy="18.5" r="1" class="side" />
+    </g>
+    <g id="pc" stroke-width="1.35">
+      <path class="side" d="M11 45L110 66V87L11 65Z M110 66L144 35V56L110 87Z" />
+      <path class="face" d="M11 45L45 15L144 35L110 66Z" />
+      <path class="detail" d="M24 40L46 21L129 38M18 46L107 65M38 33L49 23M44 34L55 24M50 35L61 25M56 36L67 26M62 37L73 27M68 38L79 28" />
+      <path class="face" d="M42 56L56 59V65L42 62Z M64 61L78 64V70L64 67Z" />
+      <circle class="accent" cx="24" cy="57" r="4.2" />
+      <path class="edge" d="M116 65V76M122 60V71M128 54V65M134 49V60M140 43V54" />
+      <path class="strong" d="M90 70L99 72" />
+    </g>
+    <g id="terminal" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40" />
+      <path class="strong" d="M26 39L32 44L26 49M39 49H51" />
+      <path class="detail" d="M26 59H104M26 67H83M26 75H53" />
+    </g>
+  </defs>
+  <rect class="paper" width="800" height="374" rx="14"/>
+  <g id="command">
+    <use xlink:href="#terminal" transform="translate(231 9) scale(.68)" />
+    <text class="heading left" x="351" y="35">just b</text>
+    <text class="caption left" x="351" y="58">Use the selected target</text>
+  </g>
+  <g id="branches">
+    <path class="blue-arrow" d="M400 79V111" />
+    <path class="blue-arrow" d="M400 89H146Q135 89 135 100V111" />
+    <path class="blue-arrow" d="M400 89H654Q665 89 665 100V111" />
+  </g>
+  <g id="work">
+    <use xlink:href="#laptop" transform="translate(34 114) scale(.89)" />
+    <use xlink:href="#terminal" transform="translate(122 142) scale(.63)" />
+    <text class="heading" x="135" y="226">Work Mac and VMs</text>
+    <text class="code" x="135" y="252">ek_pro</text>
+    <text class="code" x="135" y="274">dev_vm · dev_vm_agent</text>
+    <rect class="neutral-box" x="15" y="295" width="240" height="65" rx="12" />
+    <text class="body" x="135" y="322">Use the local work</text>
+    <text class="body" x="135" y="344">profile in eksys.</text>
+  </g>
+  <g id="personal">
+    <use xlink:href="#laptop" transform="translate(322 114)" />
+    <text class="heading" x="400" y="226">Personal Mac</text>
+    <text class="code" x="400" y="252">public/eksys</text>
+    <text class="code" x="400" y="274">fleet/eksys</text>
+    <rect class="blue-box" x="270" y="295" width="260" height="65" rx="12" />
+    <text class="body" x="400" y="322">Same local Mac profile.</text>
+    <text class="body" x="400" y="344">Fleet adds <tspan class="code">client.json</tspan>.</text>
+  </g>
+  <g id="server">
+    <use xlink:href="#pc" transform="translate(586 114)" />
+    <text class="heading" x="665" y="226">NixOS server</text>
+    <text class="code" x="665" y="263">fleet/NAME</text>
+    <rect class="blue-box" x="545" y="295" width="240" height="65" rx="12" />
+    <text class="body" x="665" y="322">Reuse the saved private</text>
+    <text class="body" x="665" y="344">source for this host.</text>
+  </g>
+</svg>

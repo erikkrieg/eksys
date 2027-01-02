@@ -1,40 +1,42 @@
+hosts:
 { lib, pkgs, ... }:
 let
-  # Rex remembers overrides and removals by ID, even after a config reload.
-  rexHostIds = {
-    chips = "host:c688aa98-7bd4-5d70-a21a-0789dbe91bb7";
-    icecream = "host:8154acbf-535d-5352-a505-22cf332f631f";
-    june = "host:5448a05a-b9ba-5ff7-9577-d4445ca6dbbf";
-  };
-
   endpoint = name: "ssh://${name}";
-
-  # The Mac app stores UUIDs without the Rex CLI's "host:" prefix.
+  # The Mac app has a separate directory and stores UUIDs without "host:".
   appServers = map (name: {
     inherit name;
-    id = lib.toUpper (lib.removePrefix "host:" rexHostIds.${name});
+    id = lib.toUpper (lib.removePrefix "host:" hosts.${name}.rexId);
     locators = [ (endpoint name) ];
-  }) [ "icecream" ];
+  }) (builtins.filter (name: hosts.${name}.rexApp or false) (builtins.attrNames hosts));
 in {
   # Codex discovers concrete Host entries in ~/.ssh/config.
   programs.ssh = {
     enable = true;
     enableDefaultConfig = false;
-    includes = [ "config.local" ];
-    settings = lib.mapAttrs (host: _: {
-      HostName = host;
-      User = "ek";
+    settings = lib.mapAttrs (alias: host: {
+      HostName = alias;
+      User = host.user;
       ForwardAgent = false;
-    }) rexHostIds;
+    }) hosts;
   };
 
-  programs.rex.config = lib.mkAfter (lib.concatMapAttrsStringSep "" (host: id: ''
-    rex.host{ id = "${id}", label = "${host}", endpoint = "${endpoint host}" }
-  '') rexHostIds);
-
-  # Rex owns the rest of the directory, including hosts added in the app.
-  home.activation.rexRemoteHosts = lib.hm.dag.entryAfter [ "setDarwinDefaults" ] ''
-    run ${lib.getExe pkgs.python3} ${./rex-remote-hosts.py} ${lib.escapeShellArg (builtins.toJSON appServers)} \
-      || warnEcho "Could not update Rex Remote Hosts. Check the Mac app's saved server format."
+  # OpenSSH keeps the first matching value. Read local defaults last,
+  # outside any specific Host block, including when the list is empty.
+  home.file.".ssh/config".text = lib.mkAfter ''
+    Host *
+      Include config.local
   '';
+
+  # Rex remembers overrides and removals by ID across config reloads.
+  programs.rex.config = lib.mkAfter (lib.concatMapAttrsStringSep "" (alias: host: ''
+    rex.host{ id = "${host.rexId}", label = "${alias}", endpoint = "${endpoint alias}" }
+  '') hosts);
+
+  # Preserve other servers saved in the app. A plain Mac never edits its list.
+  home.activation = lib.optionalAttrs (appServers != []) {
+    rexRemoteHosts = lib.hm.dag.entryAfter [ "setDarwinDefaults" ] ''
+      run ${lib.getExe pkgs.python3} ${./rex-remote-hosts.py} ${lib.escapeShellArg (builtins.toJSON appServers)} \
+        || warnEcho "Could not update Rex Remote Hosts. Check the Mac app's saved server format."
+    '';
+  };
 }

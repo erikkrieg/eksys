@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="244" viewBox="0 0 800 244" role="img" aria-labelledby="title desc">
+  <title id="title">What the vpn-peer trait supplies</title>
+  <desc id="desc">The macOS and NixOS host modules import common-host.nix. It installs the WireGuard CLI and userspace implementation. The operator supplies the interface, routes, peer settings and a protected key separately.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
+    .heading { font-size: 18px; font-weight: 600; }
+    .caption { font-size: 15px; }
+    .code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+    path, rect, circle, ellipse, line, polyline, polygon { stroke-linecap: round; stroke-linejoin: round; }
+    .strong { stroke-width: 2.1; }
+    .dashed { stroke-dasharray: 5 5; }
+    .blue-arrow { stroke-width: 1.7; marker-end: url(#blue-tip); }
+    .paper { fill: #ffffff; }
+    text { fill: #1c2633; }
+    .caption { fill: #4d5b6a; }
+    .blue-text { fill: #125fae; }
+    .face { fill: #ffffff; stroke: #758493; }
+    .side { fill: #edf2f7; stroke: #758493; }
+    .accent { fill: #d5eaff; stroke: #347cc8; }
+    .blue-box { fill: #eef6ff; stroke: #8fbced; }
+    .edge { fill: none; stroke: #758493; }
+    .blue-arrow, .blue-tip, .strong { fill: none; stroke: #347cc8; }
+    .detail, .rule { fill: none; stroke: #c8d2dd; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; }
+      text { fill: #edf3fa; }
+      .caption { fill: #b6c3d2; }
+      .blue-text { fill: #8dc7ff; }
+      .face { fill: #0d1117; stroke: #93a3b7; }
+      .side { fill: #1d2735; stroke: #93a3b7; }
+      .accent { fill: #173656; stroke: #74b9ff; }
+      .blue-box { fill: #112339; stroke: #356494; }
+      .edge { fill: none; stroke: #93a3b7; }
+      .blue-arrow, .blue-tip, .strong { fill: none; stroke: #74b9ff; }
+      .detail, .rule { fill: none; stroke: #3c4a5d; }
+    }
+  </style>
+  <defs>
+    <marker id="blue-tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="blue-tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <g id="laptop" stroke-width="1.25">
+      <path class="side" d="M35 7L139 16Q143 16 143 21L139 77L33 66Z" />
+      <path class="face" d="M34 8L137 17Q141 17 141 21L137 76L27 66L30 12Q30 8 34 8Z" />
+      <path class="side" d="M8 74L119 86L137 76V79L119 89L10 77Z" />
+      <path class="face" d="M27 66L137 76L119 86L8 74Z" />
+      <path class="detail" d="M30 69L129 78M24 71L123 80M61 76L84 78L80 80L57 78Z" />
+      <path class="face" d="M36 14L136 23L133 70L33 61Z" />
+      <path class="detail" d="M36 22L136 31M68 25L65 64M42 32L58 33M41 40L57 41M40 48L55 49" />
+      <path class="accent" d="M74 32L127 37L126 49L73 44Z" />
+      <path class="strong" d="M78 38L80 41L84 36M90 39L117 42" />
+      <path class="detail" d="M74 51L116 55M73 57L104 60" />
+      <circle cx="41" cy="18" r="1" class="side" />
+      <circle cx="46" cy="18.5" r="1" class="side" />
+    </g>
+    <g id="pc" stroke-width="1.35">
+      <path class="side" d="M11 45L110 66V87L11 65Z M110 66L144 35V56L110 87Z" />
+      <path class="face" d="M11 45L45 15L144 35L110 66Z" />
+      <path class="detail" d="M24 40L46 21L129 38M18 46L107 65M38 33L49 23M44 34L55 24M50 35L61 25M56 36L67 26M62 37L73 27M68 38L79 28" />
+      <path class="face" d="M42 56L56 59V65L42 62Z M64 61L78 64V70L64 67Z" />
+      <circle class="accent" cx="24" cy="57" r="4.2" />
+      <path class="edge" d="M116 65V76M122 60V71M128 54V65M134 49V60M140 43V54" />
+      <path class="strong" d="M90 70L99 72" />
+    </g>
+    <g id="key" stroke-width="1.6" transform="rotate(-25 79 48)">
+      <path class="side" d="M71 42H139L145 49L136 59H126V53H115V59H104V53H93V59H72A29 29 0 1 1 71 42Z" />
+      <path class="face" d="M70 39H138L144 46L135 56H125V50H114V56H103V50H92V56H71A29 29 0 1 1 70 39Z" />
+      <circle class="accent" cx="37" cy="47" r="10" />
+      <path class="strong" d="M78 45H133" />
+    </g>
+    <g id="package" stroke-width="1.35">
+      <path class="side" d="M24 25L76 44V90L24 70Z M76 44L133 23V69L76 90Z" />
+      <path class="face" d="M24 25L79 6L133 23L76 44Z" />
+      <path class="accent" d="M46 17L60 12L111 31V47L98 52V36Z" />
+      <path class="edge" d="M34 52L58 61M34 58L48 63" />
+    </g>
+    <g id="settings" stroke-width="1.3" transform="matrix(1 .08 -.1 1 5 -5)">
+      <rect class="side" x="33" y="16" width="97" height="71" rx="6" />
+      <rect class="face" x="30" y="13" width="97" height="71" rx="6" />
+      <path class="edge" d="M45 31H112M45 49H112M45 67H112" />
+      <circle class="accent" cx="61" cy="31" r="6" />
+      <circle class="accent" cx="90" cy="49" r="6" />
+      <circle class="accent" cx="72" cy="67" r="6" />
+    </g>
+  </defs>
+  <rect class="paper" width="800" height="244" rx="14"/>
+  <g id="trait">
+    <use xlink:href="#laptop" transform="translate(25 35) scale(.88)" />
+    <use xlink:href="#pc" transform="translate(91 66) scale(.68)" />
+    <text class="heading" x="110" y="164">macOS or NixOS</text>
+    <text class="code" x="110" y="190">common-host.nix</text>
+    <path class="blue-arrow" d="M198 100H258" />
+    <rect class="blue-box" x="269" y="28" width="213" height="188" rx="12" />
+    <use xlink:href="#package" transform="translate(324 36) scale(.65)" />
+    <text class="heading blue-text" x="375.5" y="127">Installed by Nix</text>
+    <text class="code" x="375.5" y="161">wireguard-tools</text>
+    <text class="code" x="375.5" y="188">wireguard-go</text>
+  </g>
+  <path class="rule dashed" d="M516 20V224" />
+  <g id="tunnel">
+    <use xlink:href="#settings" transform="translate(572 16) scale(.9)" />
+    <use xlink:href="#key" transform="translate(638 54) scale(.59)" />
+    <text class="heading" x="656" y="133">Separate setup</text>
+    <text class="caption" x="656" y="159">Interface, peers and routes</text>
+    <text class="caption" x="656" y="183">Private key outside Git</text>
+    <text class="caption" x="656" y="204">and the Nix store</text>
+  </g>
+</svg>

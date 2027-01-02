@@ -1,5 +1,10 @@
-{ ... }: {
-  home-manager.users.ek.imports = [ ./homelab.nix ];
+{ client, enableBuilder }:
+{ lib, ... }:
+let
+  inherit (import ./client.nix client) hosts builder;
+  offload = enableBuilder && builder != null;
+in {
+  home-manager.users.ek.imports = [ (import ./homelab.nix hosts) ];
 
   homebrew = {
     casks = [
@@ -7,25 +12,22 @@
       "shotcut" # video editing
       "appflowy" # Notion-like app that I'm testing
       "raspberry-pi-imager" # for flashing SD cards for Raspberry Pi
-      "ghostty" # terminal emulator
       "slack"
     ];
   };
 
   determinateNix = {
-    distributedBuilds = true;
-    buildMachines = [
-      {
-        hostName = "icecream";
-        sshUser = "ek";
-        protocol = "ssh-ng";
-        system = "x86_64-linux";
-        maxJobs = 2;
-        supportedFeatures = [ "big-parallel" ];
-        # The daemon connects over Tailscale SSH without the user's known_hosts.
-        publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUcyamUyR1RVbWZ4NkR6eW13Z3Q5NUc1NUlqMzRQdXpNWk1wZy9JaHZleCsK";
-      }
-    ];
+    distributedBuilds = offload;
+    buildMachines = lib.optional offload {
+      hostName = builder.alias;
+      sshUser = hosts.${builder.alias}.user;
+      protocol = "ssh-ng";
+      system = "x86_64-linux";
+      maxJobs = 2;
+      supportedFeatures = [ "big-parallel" ];
+      # The daemon connects without the user's known_hosts.
+      inherit (builder) publicHostKey;
+    };
     customSettings = {
       builders-use-substitutes = true;
       trusted-users = [ "root" ];

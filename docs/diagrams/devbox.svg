@@ -1,0 +1,160 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="800" height="362" viewBox="0 0 800 362" role="img" aria-labelledby="title desc">
+  <title id="title">Which devbox modules does each platform import?</title>
+  <desc id="desc">macOS and NixOS each have a host module that imports common-host.nix for system shells, fonts and tools. Their user modules and the standalone Linux module all import common-user.nix, which configures CLI packages and direnv and imports individual program modules.</desc>
+  <style>
+    text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 16px; text-anchor: middle; }
+    .heading { font-size: 18px; font-weight: 600; }
+    .caption { font-size: 15px; }
+    .code { font-family: ui-monospace, "SFMono-Regular", Consolas, monospace; font-size: 15px; }
+    path, rect, circle, ellipse, line, polyline, polygon { stroke-linecap: round; stroke-linejoin: round; }
+    .strong { stroke-width: 2.1; }
+    .arrow { stroke-width: 1.7; marker-end: url(#tip); }
+    .blue-arrow { stroke-width: 1.7; marker-end: url(#blue-tip); }
+    .paper { fill: #ffffff; }
+    text { fill: #1c2633; }
+    .caption { fill: #4d5b6a; }
+    .blue-text { fill: #125fae; }
+    .face { fill: #ffffff; stroke: #758493; }
+    .side { fill: #edf2f7; stroke: #758493; }
+    .accent { fill: #d5eaff; stroke: #347cc8; }
+    .blue-box { fill: #eef6ff; stroke: #8fbced; }
+    .arrow, .tip, .edge { fill: none; stroke: #758493; }
+    .blue-arrow, .blue-tip, .strong { fill: none; stroke: #347cc8; }
+    .detail, .rule { fill: none; stroke: #c8d2dd; }
+    @media (prefers-color-scheme: dark) {
+      .paper { fill: #0d1117; }
+      text { fill: #edf3fa; }
+      .caption { fill: #b6c3d2; }
+      .blue-text { fill: #8dc7ff; }
+      .face { fill: #0d1117; stroke: #93a3b7; }
+      .side { fill: #1d2735; stroke: #93a3b7; }
+      .accent { fill: #173656; stroke: #74b9ff; }
+      .blue-box { fill: #112339; stroke: #356494; }
+      .arrow, .tip, .edge { fill: none; stroke: #93a3b7; }
+      .blue-arrow, .blue-tip, .strong { fill: none; stroke: #74b9ff; }
+      .detail, .rule { fill: none; stroke: #3c4a5d; }
+    }
+  </style>
+  <defs>
+    <marker id="tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <marker id="blue-tip" orient="auto" markerUnits="userSpaceOnUse" markerWidth="12" markerHeight="12" refX="10" refY="6">
+      <path class="blue-tip" d="M2 1L10 6 2 11" stroke-width="1.7"/>
+    </marker>
+    <g id="laptop" stroke-width="1.25">
+      <path class="side" d="M35 7L139 16Q143 16 143 21L139 77L33 66Z" />
+      <path class="face" d="M34 8L137 17Q141 17 141 21L137 76L27 66L30 12Q30 8 34 8Z" />
+      <path class="side" d="M8 74L119 86L137 76V79L119 89L10 77Z" />
+      <path class="face" d="M27 66L137 76L119 86L8 74Z" />
+      <path class="detail" d="M30 69L129 78M24 71L123 80M61 76L84 78L80 80L57 78Z" />
+      <path class="face" d="M36 14L136 23L133 70L33 61Z" />
+      <path class="detail" d="M36 22L136 31M68 25L65 64M42 32L58 33M41 40L57 41M40 48L55 49" />
+      <path class="accent" d="M74 32L127 37L126 49L73 44Z" />
+      <path class="strong" d="M78 38L80 41L84 36M90 39L117 42" />
+      <path class="detail" d="M74 51L116 55M73 57L104 60" />
+      <circle cx="41" cy="18" r="1" class="side" />
+      <circle cx="46" cy="18.5" r="1" class="side" />
+    </g>
+    <g id="pc" stroke-width="1.35">
+      <path class="side" d="M11 45L110 66V87L11 65Z M110 66L144 35V56L110 87Z" />
+      <path class="face" d="M11 45L45 15L144 35L110 66Z" />
+      <path class="detail" d="M24 40L46 21L129 38M18 46L107 65M38 33L49 23M44 34L55 24M50 35L61 25M56 36L67 26M62 37L73 27M68 38L79 28" />
+      <path class="face" d="M42 56L56 59V65L42 62Z M64 61L78 64V70L64 67Z" />
+      <circle class="accent" cx="24" cy="57" r="4.2" />
+      <path class="edge" d="M116 65V76M122 60V71M128 54V65M134 49V60M140 43V54" />
+      <path class="strong" d="M90 70L99 72" />
+    </g>
+    <g id="terminal" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40" />
+      <path class="strong" d="M26 39L32 44L26 49M39 49H51" />
+      <path class="detail" d="M26 59H104M26 67H83M26 75H53" />
+    </g>
+    <g id="editor" stroke-width="1.35" transform="matrix(1 .075 -.05 1 6 -5)">
+      <rect class="side" x="17" y="16" width="123" height="72" rx="6" />
+      <rect class="face" x="14" y="13" width="123" height="72" rx="6" />
+      <path class="detail" d="M14 28H137M40 28V85M22 38H33M22 47H33M22 56H33M22 65H33" />
+      <circle class="accent" cx="23" cy="20.5" r="1.8" />
+      <path class="edge" d="M31 20.5H32M39 20.5H40M49 38H78M58 48H89M58 58H72M49 68H68" />
+      <path class="strong" d="M84 38H109M96 48H121M79 58H105M49 77H62" />
+    </g>
+    <g id="document" stroke-width="1.35" transform="matrix(1 .11 -.19 .96 13 -6)">
+      <path class="side" d="M51 10H99L116 27V91H51Z" />
+      <path class="face" d="M48 7H96L113 24V88H48Z" />
+      <path class="side" d="M96 7V24H113Z" />
+      <path class="strong" d="M58 23H83M58 34H101" />
+      <path class="detail" d="M58 44H102M58 54H102M58 64H92M58 74H77" />
+    </g>
+    <g id="user" stroke-width="1.4" transform="matrix(1 .08 -.1 1 5 -5)">
+      <rect class="side" x="33" y="17" width="97" height="67" rx="6" />
+      <rect class="face" x="30" y="14" width="97" height="67" rx="6" />
+      <rect class="side" x="68" y="19" width="21" height="5" rx="2.5" />
+      <circle class="accent" cx="58" cy="43" r="10" />
+      <path class="accent" d="M40 68Q42 55 58 55Q74 55 76 68Z" />
+      <path class="strong" d="M86 40H114" />
+      <path class="detail" d="M86 50H112M86 60H106" />
+    </g>
+    <g id="package" stroke-width="1.35">
+      <path class="side" d="M24 25L76 44V90L24 70Z M76 44L133 23V69L76 90Z" />
+      <path class="face" d="M24 25L79 6L133 23L76 44Z" />
+      <path class="accent" d="M46 17L60 12L111 31V47L98 52V36Z" />
+      <path class="edge" d="M34 52L58 61M34 58L48 63" />
+    </g>
+    <g id="settings" stroke-width="1.3" transform="matrix(1 .08 -.1 1 5 -5)">
+      <rect class="side" x="33" y="16" width="97" height="71" rx="6" />
+      <rect class="face" x="30" y="13" width="97" height="71" rx="6" />
+      <path class="edge" d="M45 31H112M45 49H112M45 67H112" />
+      <circle class="accent" cx="61" cy="31" r="6" />
+      <circle class="accent" cx="90" cy="49" r="6" />
+      <circle class="accent" cx="72" cy="67" r="6" />
+    </g>
+  </defs>
+  <rect class="paper" width="800" height="362" rx="14"/>
+  <g id="platforms">
+    <use xlink:href="#laptop" transform="translate(15 24) scale(.9)" />
+    <use xlink:href="#pc" transform="translate(77 56) scale(.65)" />
+    <text x="100" y="140" class="heading">macOS &amp; NixOS</text>
+    <use xlink:href="#terminal" transform="translate(21 201) scale(.92)" />
+    <use xlink:href="#user" transform="translate(102 254) scale(.5)" />
+    <text x="100" y="323" class="heading">Standalone Linux</text>
+  </g>
+  <g id="platform-imports">
+    <path class="blue-arrow" d="M181 80H216" />
+    <path class="blue-arrow" d="M193 80V239Q193 248 202 248H216" />
+    <path class="blue-arrow" d="M181 297H216" />
+    <rect class="blue-box" x="227" y="29" width="190" height="102" rx="12" />
+    <text x="322" y="58" class="heading">Host modules</text>
+    <text x="322" y="87" class="code">darwin-host.nix</text>
+    <text x="322" y="111" class="code">nixos-host.nix</text>
+    <rect class="blue-box" x="227" y="184" width="190" height="139" rx="12" />
+    <text x="322" y="212" class="heading">Home Manager</text>
+    <text x="322" y="239" class="code">darwin-user.nix</text>
+    <text x="322" y="262" class="code">nixos-user.nix</text>
+    <path class="rule" d="M247 277H397" />
+    <text x="322" y="304" class="code">linux-user.nix</text>
+  </g>
+  <g id="system">
+    <path class="arrow" d="M428 80H471" />
+    <use xlink:href="#settings" transform="translate(458 36) scale(.9)" />
+    <text x="529" y="140" class="code blue-text">common-host.nix</text>
+    <text x="529" y="162" class="caption">Shells and fonts</text>
+    <path class="arrow" d="M590 80H643" />
+    <use xlink:href="#package" transform="translate(633 36) scale(.9)" />
+    <text x="704" y="140" class="heading">System tools</text>
+    <text x="704" y="162" class="caption">Git, ncdu, Lynis</text>
+  </g>
+  <g id="user-environment">
+    <path class="arrow" d="M428 253H484" />
+    <use xlink:href="#document" transform="translate(458 209) scale(.9)" />
+    <text x="529" y="314" class="code blue-text">common-user.nix</text>
+    <text x="529" y="336" class="caption">CLI tools and direnv</text>
+    <path class="arrow" d="M582 253H635" />
+    <use xlink:href="#editor" transform="translate(633 209) scale(.9)" />
+    <text x="704" y="314" class="heading">Program modules</text>
+    <text x="704" y="336" class="caption">Zsh, Git, Neovim</text>
+  </g>
+</svg>
