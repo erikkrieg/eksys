@@ -138,7 +138,7 @@ files outside Git.
 | --- | --- |
 | Codex | Use the connected GitHub app for repository operations. Leave the server CLI signed out. The app does not authenticate terminal Git or `gh`. |
 | Fetch | [Fleet helper](scripts/fleet.py) uses `gh api` on the workstation. A provisioned server requests a snapshot through its local socket. A failed service or key check stops the request. |
-| Mac profile | The `fleet/eksys` profile uses only `client.json` from the private repository. The [public default](client/client.json) stays empty. [SSH and Rex](hosts/darwin/eksys/homelab.nix) use the same validated aliases and stable IDs. |
+| Mac profile | The `fleet/eksys` profile uses only `client.json` from the private repository. The [public default](client/client.json) lists no hosts or builder. [SSH and Rex](hosts/darwin/eksys/homelab.nix) use the same validated aliases and stable IDs. |
 | Server | Its service can read the entire private repository. The returned snapshot includes shared inventory, policy, only this host's directory and the fleet lock. Use a machine trusted to read the repository. |
 | Local state | The `fleet/NAME` directory beside the saved target holds digests, revision records and verified data. Keep these files private. A missing or modified payload stops the rebuild. |
 | Evaluation | The isolated store and cache default to `${XDG_CACHE_HOME:-~/.cache}/eksys-fleet`. `FLEET_EVAL_DIR` can select another absolute directory owned by the login with mode `0700` outside the checkout. First use can download several GiB. |

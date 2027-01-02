@@ -5,8 +5,9 @@
     nixpkgs.url = "github:nixos/nixpkgs/release-26.11";
     unstable.url = "github:nixos/nixpkgs/nixpkgs-unstable";
 
-    # Data only. The personal Mac can override this empty directory at build
-    # time without recording private data or a remote reference in this lock.
+    # Nix 2.35's github: fetcher expects SHA-1 revisions. The fleet repo uses
+    # Git SHA-256, so scripts/fleet.py supplies its client.json for fleet/eksys.
+    # The default client.json lists no hosts and no builder.
     fleet-client = {
       url = "path:./client";
       flake = false;
